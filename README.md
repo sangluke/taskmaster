@@ -51,3 +51,7 @@ You can also open and edit the file in Numbers or Excel. There is one row per pr
 ## Run it yourself
 
 It is a single static page with no build step. Download the repo (**Code → Download ZIP**) and open `index.html` in a browser, or host the folder anywhere that serves static files. Linking a file and offline mode need the page to be served over `https://` (or `localhost`).
+
+## License
+
+[MIT](LICENSE): free to use, copy, change and share, as long as the copyright notice stays with it.
