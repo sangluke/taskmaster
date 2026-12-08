@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Checks</title>
+<meta name="description" content="Track home appliances and utilities, how often each should be inspected, and what needs checking now. Data lives in a CSV you can share through iCloud Drive.">
+<meta name="theme-color" content="#1b1b1a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Home Checks">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Archivo+Narrow:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical, calm household tool — a clipboard the whole family trusts.
+   IDEA: the paper inspection tag hung on a boiler or extinguisher: punched, dated, colour-coded.
+   PICTURE: the live stack of tag-cards itself, sorted so red rises to the top.
+   COLOUR and TYPE: white and graphite ink on a concrete plane; red/orange/green carry status only. Archivo + Archivo Narrow labels.
+   LAYOUT: slim file bar, breadcrumb, summary tally, then the card stack; editor slides up as a sheet. */
+:root{color-scheme:light dark;--bg:light-dark(#efeee9,#161615);--card:light-dark(#fff,#222220);--ink:light-dark(#1b1b1a,#ecebe6);--mute:light-dark(#66655f,#a3a29b);--line:light-dark(#d9d7cf,#3a3936);
+--red:light-dark(#d4321f,#ff6a55);--org:light-dark(#d97706,#ffa94d);--grn:light-dark(#2f8f46,#5fcf7a);--redbg:light-dark(#fde8e4,#3a1d18);--orgbg:light-dark(#fdf0dc,#3a2a14);--grnbg:light-dark(#e3f3e6,#16301d);--acc:light-dark(#1b1b1a,#ecebe6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}
+.lab{font:600 13px/1.2 "Archivo Narrow",Archivo,sans-serif;color:var(--mute)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px;cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.card:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(4vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{background:var(--card);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-block:10px}
+.brand{display:flex;gap:10px;align-items:center;margin-inline-end:auto}
+.brand svg{flex:none}
+.brand h1{font-size:20px;font-weight:800}
+.file{font-size:14px;color:var(--mute);display:flex;gap:6px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--grn);flex:none}
+.dot.dirty{background:var(--org)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts button{min-height:40px;font-size:15px}
+</style>
+<header class="bar"><div class="wrap">
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 3h18l5 6v22H3V9z" fill="var(--ink)"/><circle cx="17" cy="9" r="2.6" fill="var(--card)"/><rect x="8" y="15" width="18" height="4" rx="2" fill="var(--red)"/><rect x="8" y="21" width="13" height="4" rx="2" fill="var(--org)"/><rect x="8" y="27" width="8" height="2.5" rx="1.2" fill="var(--grn)"/></svg>
+    <h1>Home Checks</h1>
+  </div>
+  <div class="file" id="fileInfo"><span class="dot" id="dot"></span><span id="fileName">No file open</span></div>
+  <div class="acts">
+    <button id="bOpen">Open CSV</button>
+    <button id="bSave" class="pri">Save CSV</button>
+    <button id="bCopy">Copy CSV</button>
+    <button id="bMore" aria-expanded="false">More</button>
+  </div>
+  <input type="file" id="fileIn" accept=".csv,text/csv" hidden>
+</div></header>
+
+<style>
+.more{background:var(--card);border-bottom:1px solid var(--line);display:none}
+.more.on{display:block}
+.more .wrap{padding-block:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.more p{margin:4px 0 10px;font-size:14px;color:var(--mute)}
+.more input[type=text]{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:15px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px;margin-inline-end:12px;font-size:14px}
+</style>
+<section class="more" id="more"><div class="wrap">
+  <div>
+    <h3>Shared family file</h3>
+    <p id="deskMsg"></p>
+    <div id="deskBox"></div>
+  </div>
+  <div>
+    <h3>How colours work</h3>
+    <p class="legend"><span><i class="dot" style="background:var(--red)"></i>Check now: overdue, due today, or never checked</span><span><i class="dot" style="background:var(--org)"></i>Soon: inside the last 15% of its interval (at most 30 days)</span><span><i class="dot" style="background:var(--grn)"></i>Good</span></p>
+    <div class="row"><button id="bNew">Start an empty list</button><button id="bTpl">Save blank template</button></div>
+  </div>
+</div></section>
+
+<style>
+main{padding-block:22px 80px}
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:15px;margin-bottom:14px}
+.crumbs button{min-height:36px;border:0;background:none;padding:0 6px;color:var(--mute);font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.crumbs b{padding:0 6px}
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:18px}
+.head h2{font-size:clamp(30px,5vw,44px);font-weight:800;letter-spacing:-.01em}
+.head .sub{color:var(--mute);margin-top:6px;max-width:62ch}
+.tally{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+.t{flex:1 1 90px;border-radius:14px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-top:6px solid var(--c)}
+.t b{display:block;font-size:34px;line-height:1;font-weight:800;color:var(--c)}
+.sample{font-size:13px;color:var(--mute);margin:-10px 0 18px}
+.search{width:100%;min-height:46px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:16px;margin-bottom:16px}
+.sec{margin:26px 0 10px;font-size:20px;font-weight:800}
+</style>
+<main class="wrap">
+  <nav class="crumbs" id="crumbs" aria-label="Location"></nav>
+  <div class="head"><div><h2 id="title"></h2><div class="sub" id="sub"></div></div><div class="row" id="headActs"></div></div>
+  <div class="tally" id="tally"></div>
+  <p class="sample" id="sampleNote" hidden>Showing a sample household so you can try it. Open your family CSV, or choose More → Start an empty list.</p>
+  <div id="body"></div>
+</main>
+
+<style>
+.stack{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:6px 16px 16px 6px;padding:16px 16px 14px 26px;cursor:pointer;text-align:start;display:flex;flex-direction:column;gap:6px;min-height:0;font-weight:400}
+.card::before{content:"";position:absolute;inset:0 auto 0 0;width:10px;border-radius:6px 0 0 6px;background:var(--c,var(--grn))}
+.card::after{content:"";position:absolute;left:3px;top:16px;width:4px;height:4px;border-radius:50%;background:var(--card)}
+.card h3{font-size:19px;font-weight:700}
+.card .meta{font-size:14px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:600 13px/1 "Archivo Narrow",sans-serif;padding:6px 9px;border-radius:999px;background:var(--b);color:var(--c);white-space:nowrap}
+.due{font-weight:700;color:var(--c)}
+.note{font-size:14px;background:var(--bg);border-radius:8px;padding:6px 9px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:4.6em;overflow:hidden}
+.card .row button{min-height:40px;font-size:14px}
+.empty{background:var(--card);border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+</style>
+
+<style>
+.veil{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:end;justify-content:center;z-index:20;padding:12px}
+.veil.on{display:flex}
+.sheet{background:var(--card);width:min(560px,100%);max-height:92vh;overflow:auto;border-radius:18px;padding:20px;box-shadow:0 20px 60px rgb(0 0 0/.3)}
+@media(min-width:700px){.veil{align-items:center}}
+.sheet h3{font-size:22px;margin-bottom:14px}
+.f{display:grid;gap:4px;margin-bottom:12px}
+.f input,.f select,.f textarea{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+.f textarea{min-height:96px;resize:vertical}
+.two{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.inline{display:flex;gap:8px}.inline input{flex:1}
+.err{color:var(--red);font-size:14px;min-height:1.2em}
+.sheet .row{justify-content:space-between}
+.del{color:var(--red)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:none;gap:12px;align-items:center;z-index:30;max-width:calc(100% - 24px);font-size:15px}
+.toast.on{display:flex}
+.toast button{background:transparent;color:var(--bg);border-color:var(--mute);min-height:38px}
+</style>
+<div class="veil" id="veil"><form class="sheet" id="sheet" novalidate></form></div>
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo" type="button">Undo</button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS='homechecks.v1';
+const COLS=['ID','Type','Property','Room','Item','Category','Check every (days)','Last checked','Next due','Status','Notes','Updated'];
+const FREQS=[[7,'Weekly'],[14,'Every 2 weeks'],[30,'Monthly'],[90,'Every 3 months'],[180,'Every 6 months'],[365,'Yearly'],[730,'Every 2 years']];
+const CATS=['Appliance','Plumbing','Ventilation','HVAC','Electrical','Safety','Roof & exterior','Water heater','Other'];
+const DEF_PATH='~/Library/Mobile Documents/com~apple~CloudDocs/Family/home-checks.csv';
+
+/* ---------- dates ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const dkey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const pdate=s=>{const m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(s||'').trim());return m?new Date(+m[1],m[2]-1,+m[3]):null};
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const nice=d=>d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:d.getFullYear()===new Date().getFullYear()?undefined:'numeric'});
+const normDate=s=>{s=String(s||'').trim();if(!s)return'';const p=pdate(s);if(p)return dkey(p);const m=/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(s);if(m){const y=+m[3]<100?2000+ +m[3]:+m[3];return dkey(new Date(y,m[1]-1,+m[2]))}const t=new Date(s);return isNaN(t)?'':dkey(t)};
+
+/* ---------- status ---------- */
+function stat(r){
+  const f=+r.freq||0,last=pdate(r.last);
+  if(!last)return{k:'red',txt:'Never checked',days:-1e9,due:null};
+  if(!f)return{k:'grn',txt:'No schedule set',days:1e9,due:null};
+  const due=addDays(last,f),days=Math.round((due-today())/864e5),win=Math.min(30,Math.max(1,Math.round(f*.15)));
+  if(days<0)return{k:'red',txt:`Overdue by ${-days} day${days===-1?'':'s'}`,days,due};
+  if(days===0)return{k:'red',txt:'Due today',days,due};
+  if(days<=win)return{k:'org',txt:`Due in ${days} day${days===1?'':'s'}`,days,due};
+  return{k:'grn',txt:`Next check ${nice(due)}`,days,due};
+}
+const SNAME={red:'Check now',org:'Soon',grn:'Good'};
+const RANK={red:0,org:1,grn:2};
+
+/* ---------- CSV ---------- */
+function parseCSV(t){
+  t=t.replace(/^﻿/,'');const out=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''}
+    else f+=c}
+  if(f!==''||row.length){row.push(f);out.push(row)}
+  return out.filter(r=>r.some(x=>x.trim()!==''));
+}
+const cell=v=>{v=String(v??'');return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return 'h'+(h>>>0).toString(36)}
+const uid=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function rowsFromCSV(text){
+  const g=parseCSV(text);if(!g.length)return[];
+  const H=g[0].map(h=>h.trim().toLowerCase());
+  const ix=n=>H.findIndex(h=>h===n||h.startsWith(n));
+  const I={id:ix('id'),type:ix('type'),p:ix('property'),r:ix('room'),i:ix('item'),c:ix('category'),f:ix('check every'),l:ix('last checked'),n:ix('notes'),u:ix('updated')};
+  if(I.p<0)throw new Error('This CSV has no "Property" column, so it is not a Home Checks file.');
+  return g.slice(1).map(a=>{const v=k=>I[k]>=0?String(a[I[k]]??'').trim():'';
+    const r={property:v('p'),room:v('r'),item:v('i'),category:v('c'),freq:parseInt(v('f'))||'',last:normDate(v('l')),notes:I.n>=0?String(a[I.n]??''):'',updated:v('u')};
+    const t=v('type').toLowerCase();r.type=t.startsWith('prop')?'property':t.startsWith('room')?'room':t.startsWith('item')?'item':(r.item?'item':r.room?'room':'property');
+    if(r.type==='property'){r.room='';r.item=''}if(r.type==='room')r.item='';
+    r.id=v('id')||hash([r.type,r.property,r.room,r.item].join('|').toLowerCase());
+    return r}).filter(r=>r.property);
+}
+function toCSV(rows){
+  const ord={property:0,room:1,item:2};
+  const s=[...rows].sort((a,b)=>a.property.localeCompare(b.property)||ord[a.type]-ord[b.type]||a.room.localeCompare(b.room)||a.item.localeCompare(b.item));
+  return [COLS,...s.map(r=>{const st=r.type==='item'?stat(r):null;
+    return[r.id,r.type[0].toUpperCase()+r.type.slice(1),r.property,r.room,r.item,r.category||'',r.type==='item'?(r.freq||''):'',r.type==='item'?r.last:'',st&&st.due?dkey(st.due):'',st?SNAME[st.k]:'',r.notes||'',r.updated||'']})].map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n';
+}
+
+/* ---------- state ---------- */
+let rows=[],view={p:null,r:null},fileName='',dirty=false,sample=false,undoSnap=null,deleted=new Set(),baseIds=new Set(),q='';
+let fh=null,linkOK=false,lastMod=0,saveT=0,busy=false;
+const store=()=>{try{localStorage.setItem(LS,JSON.stringify({rows,fileName,sample}))}catch(e){}};
+function sampleRows(){const T=today(),ago=n=>dkey(addDays(T,-n)),R=[],P='Maple Street house',C='Lake cabin';
+  const it=(p,r,i,c,f,l,n='')=>R.push({id:uid(),type:'item',property:p,room:r,item:i,category:c,freq:f,last:l===null?'':ago(l),notes:n,updated:''});
+  R.push({id:uid(),type:'property',property:P,room:'',item:'',notes:'Main home',updated:''},{id:uid(),type:'property',property:C,room:'',item:'',notes:'Weekend place',updated:''});
+  it(P,'Kitchen','Refrigerator coils','Appliance',180,200,'Vacuum the coils behind the bottom grille.');it(P,'Kitchen','Dishwasher filter','Appliance',30,27);it(P,'Kitchen','Range hood filter','Ventilation',90,20);
+  it(P,'Hall bathroom','Toilet flapper & fill valve','Plumbing',180,40);it(P,'Hall bathroom','Sink drain','Plumbing',90,84,'Slow drain last time — used baking soda.');it(P,'Hall bathroom','Exhaust fan','Ventilation',180,60);
+  it(P,'Utility room','Water heater flush','Water heater',365,null);it(P,'Utility room','Furnace filter','HVAC',90,60,'16x25x1 MERV 8');it(P,'Utility room','Smoke & CO detectors','Safety',30,10);
+  it(C,'Living room','Chimney & fireplace','Safety',365,300);it(C,'Bathroom','Toilet','Plumbing',180,190);it(C,'Bathroom','Water shut-off valve','Plumbing',365,100);
+  return R}
+
+/* tree with implied parents */
+function tree(){
+  const byP=new Map();
+  const P=n=>{let p=byP.get(n);if(!p){let r=rows.find(x=>x.type==='property'&&x.property===n);if(!r){r={id:hash('property|'+n.toLowerCase()+'||'),type:'property',property:n,room:'',item:'',notes:'',updated:''};rows.push(r)}p={row:r,rooms:new Map()};byP.set(n,p)}return p};
+  const Rm=(p,n)=>{let m=p.rooms.get(n);if(!m){let r=rows.find(x=>x.type==='room'&&x.property===p.row.property&&x.room===n);if(!r){r={id:hash(('room|'+p.row.property+'|'+n+'|').toLowerCase()),type:'room',property:p.row.property,room:n,item:'',notes:'',updated:''};rows.push(r)}m={row:r,items:[]};p.rooms.set(n,m)}return m};
+  for(const r of [...rows]){const p=P(r.property);if(r.type==='room')Rm(p,r.room);if(r.type==='item')Rm(p,r.room||'General').items.push(r)}
+  const cnt=items=>{const c={red:0,org:0,grn:0};items.forEach(i=>c[stat(i).k]++);return c};
+  const sortC=(a,b)=>b.c.red-a.c.red||b.c.org-a.c.org||a.name.localeCompare(b.name);
+  return [...byP.values()].map(p=>{const rooms=[...p.rooms.values()].map(m=>({row:m.row,name:m.row.room,items:m.items.sort((a,b)=>RANK[stat(a).k]-RANK[stat(b).k]||stat(a).days-stat(b).days||a.item.localeCompare(b.item)),c:cnt(m.items)})).sort(sortC);
+    return{row:p.row,name:p.row.property,rooms,items:rooms.flatMap(r=>r.items),c:cnt(rooms.flatMap(r=>r.items))}}).sort(sortC);
+}
+
+/* ---------- render ---------- */
+const chips=c=>`<div class="chips">${c.red?`<span class="chip" style="--c:var(--red);--b:var(--redbg)">${c.red} check now</span>`:''}${c.org?`<span class="chip" style="--c:var(--org);--b:var(--orgbg)">${c.org} soon</span>`:''}<span class="chip" style="--c:var(--grn);--b:var(--grnbg)">${c.grn} good</span></div>`;
+const worst=c=>c.red?'var(--red)':c.org?'var(--org)':'var(--grn)';
+const tally=c=>[['red','Check now'],['org','Soon'],['grn','Good']].map(([k,l])=>`<div class="t" style="--c:var(--${k})"><b>${c[k]}</b><span class="lab">${l}</span></div>`).join('');
+function itemCard(i,where){const s=stat(i),f=FREQS.find(x=>x[0]===+i.freq);
+  return `<div class="card" tabindex="0" role="button" data-edit="${esc(i.id)}" style="--c:var(--${s.k})">
+  <h3>${esc(i.item)}</h3>${where?`<div class="meta">${esc(where)}</div>`:''}
+  <div class="due">${esc(s.txt)}</div>
+  <div class="meta">${i.category?esc(i.category)+' · ':''}${f?f[1]:i.freq?'Every '+esc(i.freq)+' days':'No schedule'}${i.last?' · last checked '+esc(nice(pdate(i.last))):''}</div>
+  ${i.notes?`<div class="note">${esc(i.notes)}</div>`:''}
+  <div class="row"><button type="button" data-check="${esc(i.id)}">Checked today</button></div></div>`}
+function groupCard(g,kind){return `<div class="card" tabindex="0" role="button" data-go="${esc(g.row.id)}" data-kind="${kind}" style="--c:${worst(g.c)}">
+  <h3>${esc(g.name)}</h3><div class="meta">${kind==='p'?`${g.rooms.length} room${g.rooms.length===1?'':'s'} · `:''}${g.items.length} item${g.items.length===1?'':'s'}</div>${chips(g.c)}${g.row.notes?`<div class="note">${esc(g.row.notes)}</div>`:''}</div>`}
+const emptyBox=(t,s)=>`<div class="empty"><b>${t}</b>${s}</div>`;
+
+function render(){
+  const T=tree();let P=T.find(p=>p.row.id===view.p)||null;if(!P)view={p:null,r:null};
+  let R=P?P.rooms.find(r=>r.row.id===view.r)||null:null;if(P&&!R)view.r=null;
+  const cr=[`<button type="button" data-nav="home">All properties</button>`];
+  const all={red:0,org:0,grn:0};T.forEach(p=>{all.red+=p.c.red;all.org+=p.c.org;all.grn+=p.c.grn});
+  let title,sub,acts,body,c;
+  if(!P){title='Your properties';c=all;
+    sub=T.length?`${T.length} propert${T.length===1?'y':'ies'}, sorted so the ones that need attention come first.`:'Add a home to start tracking what needs checking.';
+    acts=`<button type="button" class="pri" data-add="property">Add property</button>`;
+    const flat=T.flatMap(p=>p.rooms.flatMap(r=>r.items.map(i=>({i,w:p.name+' › '+r.name}))));
+    const ql=q.trim().toLowerCase();
+    const hits=ql?flat.filter(x=>(x.i.item+' '+x.w+' '+(x.i.category||'')+' '+(x.i.notes||'')).toLowerCase().includes(ql)):flat.filter(x=>stat(x.i).k!=='grn').sort((a,b)=>stat(a.i).days-stat(b.i).days);
+    body=(T.length?`<div class="stack">${T.map(p=>groupCard(p,'p')).join('')}</div>`:emptyBox('No properties yet','Use “Add property” to create your first home.'))+
+      (flat.length?`<h3 class="sec">${ql?'Search results':'Needs attention everywhere'}</h3><input class="search" id="q" type="search" placeholder="Search items, rooms, notes…" value="${esc(q)}" aria-label="Search items">
+      ${hits.length?`<div class="stack">${hits.map(x=>itemCard(x.i,x.w)).join('')}</div>`:emptyBox(ql?'No matches':'All clear',ql?'Try another word.':'Nothing is overdue or due soon.')}`:'');
+  }else if(!R){title=P.name;c=P.c;sub=P.row.notes?esc(P.row.notes):'Rooms with overdue items rise to the top.';
+    cr.push(`<b>${esc(P.name)}</b>`);
+    acts=`<button type="button" data-edit="${esc(P.row.id)}">Edit property</button><button type="button" class="pri" data-add="room">Add room</button>`;
+    body=P.rooms.length?`<div class="stack">${P.rooms.map(r=>groupCard(r,'r')).join('')}</div>`:emptyBox('No rooms yet','Add rooms like Kitchen, Bathroom or Garage.');
+  }else{title=R.name;c=R.c;sub=R.row.notes?esc(R.row.notes):'Tap a card to edit its schedule or notes.';
+    cr.push(`<button type="button" data-nav="${esc(P.row.id)}">${esc(P.name)}</button>`,`<b>${esc(R.name)}</b>`);
+    acts=`<button type="button" data-edit="${esc(R.row.id)}">Edit room</button><button type="button" class="pri" data-add="item">Add item</button>`;
+    body=R.items.length?`<div class="stack">${R.items.map(i=>itemCard(i)).join('')}</div>`:emptyBox('Nothing tracked here yet','Add appliances and utilities, such as a toilet, sink or vent fan.');
+  }
+  $('#crumbs').innerHTML=cr.join('<span aria-hidden="true">›</span>');$('#title').textContent=title;$('#sub').innerHTML=sub;$('#headActs').innerHTML=acts;
+  $('#tally').innerHTML=tally(c);$('#body').innerHTML=body;$('#sampleNote').hidden=!sample;
+  $('#fileName').textContent=(linkOK?fh.name+' (linked)':fh?fh.name+' (reconnect in More)':fileName||'No file open')+(dirty?' · unsaved changes':'');
+  $('#dot').classList.toggle('dirty',dirty);
+}
+
+/* ---------- mutations ---------- */
+function snap(){undoSnap=JSON.stringify(rows)}
+function changed(msg){dirty=true;sample=false;store();render();if(msg)toast(msg,true);if(linkOK){clearTimeout(saveT);saveT=setTimeout(linkSave,700)}}
+let tt=0;function toast(m,undo){$('#toastMsg').textContent=m;$('#toastUndo').style.display=undo&&undoSnap?'':'none';$('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),5000)}
+$('#toastUndo').onclick=()=>{if(!undoSnap)return;rows=JSON.parse(undoSnap);undoSnap=null;$('#toast').classList.remove('on');changed()};
+const stamp=r=>{r.updated=new Date().toISOString()};
+function markChecked(id){const r=rows.find(x=>x.id===id);if(!r)return;snap();r.last=dkey(today());stamp(r);changed(`${r.item} marked checked today`)}
+
+/* ---------- editor ---------- */
+let delArm=false;
+function openEditor(kind,id){
+  const r=id?rows.find(x=>x.id===id):null;kind=r?r.type:kind;delArm=false;
+  const P=rows.find(x=>x.id===view.p),Rm=rows.find(x=>x.id===view.r);
+  const name=r?(kind==='property'?r.property:kind==='room'?r.room:r.item):'';
+  const fr=r?+r.freq||90:90,preset=FREQS.some(f=>f[0]===fr);
+  const label={property:'property',room:'room',item:'item'}[kind];
+  $('#sheet').innerHTML=`<h3>${r?'Edit':'Add'} ${label}</h3>
+  <div class="f"><label class="lab" for="eName">${kind==='item'?'Appliance or utility':kind==='room'?'Room name':'Property name'}</label><input id="eName" required value="${esc(name)}" placeholder="${kind==='item'?'e.g. Bathroom vent fan':kind==='room'?'e.g. Kitchen':'e.g. Our house'}"></div>
+  ${kind==='item'?`<div class="two"><div class="f"><label class="lab" for="eCat">Category</label><input id="eCat" list="cats" value="${esc(r?.category||'')}"><datalist id="cats">${CATS.map(c=>`<option value="${c}">`).join('')}</datalist></div>
+   <div class="f"><label class="lab" for="eLast">Last checked</label><input id="eLast" type="date" value="${esc(r?.last||'')}"></div></div>
+   <div class="two"><div class="f"><label class="lab" for="eFreq">Check how often</label><select id="eFreq">${FREQS.map(f=>`<option value="${f[0]}"${preset&&f[0]===fr?' selected':''}>${f[1]}</option>`).join('')}<option value="x"${preset?'':' selected'}>Custom…</option></select></div>
+   <div class="f"><label class="lab" for="eDays">Days between checks</label><input id="eDays" type="number" min="1" max="3650" inputmode="numeric" value="${fr}"></div></div>
+   <div class="row" style="justify-content:flex-start;margin:-4px 0 12px"><button type="button" id="eToday">Checked today</button><button type="button" id="eClear">Never checked</button></div>`:''}
+  <div class="f"><label class="lab" for="eNotes">Notes</label><textarea id="eNotes" placeholder="${kind==='item'?'Filter size, model number, what you found…':'Address, access notes…'}">${esc(r?.notes||'')}</textarea></div>
+  <div class="err" id="eErr"></div>
+  <div class="row"><div class="row" style="margin:0">${r?`<button type="button" class="del" id="eDel">Delete</button>`:''}</div><div class="row" style="margin:0"><button type="button" id="eCancel">Cancel</button><button class="pri" type="submit">Save</button></div></div>`;
+  $('#veil').classList.add('on');setTimeout(()=>$('#eName').focus(),30);
+  if(kind==='item'){$('#eFreq').onchange=e=>{if(e.target.value!=='x')$('#eDays').value=e.target.value};$('#eDays').oninput=e=>{$('#eFreq').value=FREQS.some(f=>f[0]===+e.target.value)?e.target.value:'x'};
+    $('#eToday').onclick=()=>{$('#eLast').value=dkey(today())};$('#eClear').onclick=()=>{$('#eLast').value=''}}
+  $('#eCancel').onclick=closeEditor;
+  if(r)$('#eDel').onclick=()=>{
+    const kids=kind==='property'?rows.filter(x=>x.property===r.property&&x!==r).length:kind==='room'?rows.filter(x=>x.type==='item'&&x.property===r.property&&x.room===r.room).length:0;
+    if(!delArm){delArm=true;$('#eDel').textContent=kids?`Delete with ${kids} inside?`:'Press again to delete';return}
+    snap();const gone=rows.filter(x=>x===r||(kind==='property'&&x.property===r.property)||(kind==='room'&&x.type==='item'&&x.property===r.property&&x.room===r.room));
+    gone.forEach(x=>deleted.add(x.id));rows=rows.filter(x=>!gone.includes(x));
+    if(kind==='property')view={p:null,r:null};if(kind==='room')view.r=null;closeEditor();changed(`Deleted ${name}`)};
+  $('#sheet').onsubmit=e=>{e.preventDefault();
+    const nm=$('#eName').value.trim(),err=$('#eErr');if(!nm){err.textContent='Give it a name.';return}
+    if(/[\r\n]/.test(nm)){err.textContent='Names must be one line.';return}
+    const pName=r?r.property:P?.property,rName=r?r.room:Rm?.room;
+    const clash=kind==='property'?rows.some(x=>x.type==='property'&&x.property.toLowerCase()===nm.toLowerCase()&&x!==r):kind==='room'?rows.some(x=>x.type==='room'&&x.property===pName&&x.room.toLowerCase()===nm.toLowerCase()&&x!==r):false;
+    if(clash){err.textContent=`There is already a ${label} with that name.`;return}
+    let days=0;if(kind==='item'){days=parseInt($('#eDays').value);if(!(days>=1&&days<=3650)){err.textContent='Days between checks must be 1 to 3650.';return}}
+    snap();const notes=$('#eNotes').value;
+    if(r){
+      if(kind==='property'&&nm!==r.property){const old=r.property;rows.forEach(x=>{if(x.property===old){x.property=nm;stamp(x)}})}
+      if(kind==='room'&&nm!==r.room){const old=r.room;rows.forEach(x=>{if(x.property===r.property&&x.room===old){x.room=nm;stamp(x)}})}
+      if(kind==='item'){r.item=nm;r.category=$('#eCat').value.trim();r.freq=days;r.last=$('#eLast').value}
+      r.notes=notes;stamp(r);
+    }else{
+      const n={id:uid(),type:kind,property:kind==='property'?nm:pName,room:kind==='room'?nm:kind==='item'?rName:'',item:kind==='item'?nm:'',category:kind==='item'?$('#eCat').value.trim():'',freq:kind==='item'?days:'',last:kind==='item'?$('#eLast').value:'',notes,updated:''};
+      stamp(n);rows.push(n);if(kind==='property')view={p:n.id,r:null};if(kind==='room')view.r=n.id;
+    }
+    closeEditor();changed(r?'Saved':`Added ${nm}`)};
+}
+function closeEditor(){$('#veil').classList.remove('on')}
+$('#veil').addEventListener('click',e=>{if(e.target.id==='veil')closeEditor()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#veil').classList.contains('on'))closeEditor()});
+
+/* ---------- clicks ---------- */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-check],[data-edit],[data-go],[data-nav],[data-add]');if(!t)return;
+  if(t.dataset.check){e.stopPropagation();markChecked(t.dataset.check);return}
+  if(t.dataset.add)return openEditor(t.dataset.add);
+  if(t.dataset.edit)return openEditor(null,t.dataset.edit);
+  if(t.dataset.go){if(t.dataset.kind==='p')view={p:t.dataset.go,r:null};else view.r=t.dataset.go;q='';render();scrollTo(0,0);return}
+  if(t.dataset.nav){view=t.dataset.nav==='home'?{p:null,r:null}:{p:t.dataset.nav,r:null};render()}
+});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList?.contains('card')){e.preventDefault();e.target.click()}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;render();const qi=$('#q');if(qi){qi.focus();qi.setSelectionRange(q.length,q.length)}}});
+
+/* ---------- file: open / save / copy ---------- */
+const FSA='showOpenFilePicker' in window;
+const PICK={types:[{description:'CSV file',accept:{'text/csv':['.csv']}}],excludeAcceptAllOption:false};
+let openArm=false;
+$('#bOpen').onclick=async()=>{if(dirty&&!sample&&!linkOK&&!openArm){openArm=true;$('#bOpen').textContent='Discard changes?';setTimeout(()=>{openArm=false;$('#bOpen').textContent='Open CSV'},4000);return}
+  openArm=false;$('#bOpen').textContent='Open CSV';
+  if(FSA)return linkPick();
+  $('#fileIn').click()};
+$('#fileIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const nr=rowsFromCSV(await f.text());rows=nr;fileName=f.name;dirty=false;sample=false;deleted.clear();baseIds=new Set(rows.map(r=>r.id));view={p:null,r:null};store();render();toast(`Opened ${f.name}: ${rows.filter(r=>r.type==='item').length} items`)}
+  catch(err){toast(err.message||'Could not read that file')}};
+async function saveFile(name,data){
+  const file=new File([data],name,{type:'text/csv'});
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){
+    try{await navigator.share({files:[file]});return true}catch(e){if(e.name==='AbortError'){toast('Save cancelled');return false}}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.append(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);return true}
+$('#bSave').onclick=async()=>{
+  if(linkOK)return linkSave(true);
+  if(fh&&FSA){if(await perm(fh,true)){linkOK=true;return linkSave(true)}}
+  if(FSA)return linkCreate();
+  tree();if(await saveFile(fileName||'home-checks.csv',toCSV(rows))){dirty=false;store();render();toast('CSV saved. In iCloud Drive, replace the old copy with this one.')}};
+$('#bCopy').onclick=async()=>{tree();try{await navigator.clipboard.writeText(toCSV(rows));toast('CSV copied to the clipboard')}catch(e){toast('Copy was blocked by the browser')}};
+$('#bMore').onclick=()=>{const on=$('#more').classList.toggle('on');$('#bMore').setAttribute('aria-expanded',on)};
+let newArm=false;$('#bNew').onclick=()=>{if(!newArm&&rows.length&&!sample){newArm=true;$('#bNew').textContent='Clear everything? Press again';return}
+  newArm=false;$('#bNew').textContent='Start an empty list';snap();rows.forEach(r=>deleted.add(r.id));rows=[];sample=false;view={p:null,r:null};changed('Started an empty list')};
+$('#bTpl').onclick=()=>saveFile('home-checks.csv',COLS.map(cell).join(',')+'\r\n');
+
+/* ---------- linked file (Chrome / Edge on a computer): saves straight to the iCloud copy ---------- */
+const idb=(mode,fn)=>new Promise((res,rej)=>{try{const o=indexedDB.open('homechecks',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');
+  o.onsuccess=()=>{const t=o.result.transaction('kv',mode),r=fn(t.objectStore('kv'));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)};o.onerror=()=>rej(o.error)}catch(e){rej(e)}});
+const keepHandle=h=>idb('readwrite',s=>h?s.put(h,'file'):s.delete('file')).catch(()=>{});
+const loadHandle=()=>idb('readonly',s=>s.get('file')).catch(()=>null);
+async function perm(h,ask){const o={mode:'readwrite'};try{if(await h.queryPermission(o)==='granted')return true;return !!ask&&(await h.requestPermission(o))==='granted'}catch(e){return false}}
+function merge(local,disk){
+  const L=new Map(local.map(r=>[r.id,r])),D=new Map(disk.map(r=>[r.id,r])),out=[];
+  for(const [id,l] of L){const d=D.get(id);if(d)out.push((d.updated||'')>(l.updated||'')?d:l);else if(!baseIds.has(id))out.push(l)}
+  for(const [id,d] of D)if(!L.has(id)&&!deleted.has(id))out.push(d);
+  return out}
+async function linkRead(mergeLocal){
+  const f=await fh.getFile(),disk=rowsFromCSV(await f.text());
+  rows=mergeLocal?merge(rows,disk):disk;baseIds=new Set(disk.map(r=>r.id));lastMod=f.lastModified;fileName=fh.name}
+async function linkSave(manual){
+  if(!linkOK||busy)return;busy=true;
+  try{const f=await fh.getFile();if(f.lastModified!==lastMod)await linkRead(true);
+    tree();const w=await fh.createWritable();await w.write(toCSV(rows));await w.close();
+    lastMod=(await fh.getFile()).lastModified;baseIds=new Set(rows.map(r=>r.id));deleted.clear();dirty=false;store();render();if(manual)toast(`Saved to ${fh.name}`)}
+  catch(err){toast('Could not write the file: '+(err.message||err))}
+  finally{busy=false}}
+async function linkPoll(){
+  if(!linkOK||busy||$('#veil').classList.contains('on'))return;
+  try{const f=await fh.getFile();if(f.lastModified!==lastMod){busy=true;try{await linkRead(dirty)}finally{busy=false}render();toast('Updated with changes from the family file')}}catch(e){}}
+async function useHandle(h,fresh){
+  if(!(await perm(h,true))){toast('The browser did not allow editing that file.');return}
+  fh=h;linkOK=true;keepHandle(h);
+  if(fresh){if(sample){rows=[];sample=false}await linkSave();toast(`Created ${h.name}. Every change now saves to it.`)}
+  else{await linkRead(false);dirty=false;sample=false;deleted.clear();view={p:null,r:null};toast(`Linked ${h.name}: changes now save automatically`)}
+  store();render();linkUI()}
+async function linkPick(){try{const [h]=await showOpenFilePicker(PICK);await useHandle(h,false)}catch(e){if(e.name!=='AbortError')toast(e.message||'Could not open that file')}}
+async function linkCreate(){try{const h=await showSaveFilePicker({...PICK,suggestedName:fileName||'home-checks.csv'});await useHandle(h,true)}catch(e){if(e.name!=='AbortError')toast(e.message||'Could not create that file')}}
+function linkUI(){
+  const box=$('#deskBox'),msg=$('#deskMsg');
+  if(!FSA){msg.textContent='This browser cannot keep a file linked (Safari and iPhone cannot). Use Open CSV to load the family file from iCloud Drive, then Save CSV and replace the old copy.';box.innerHTML='';return}
+  if(linkOK){msg.textContent=`Linked to ${fh.name}. Every change saves straight to it, and edits from family members appear within a few seconds.`;
+    box.innerHTML='<div class="row"><button type="button" id="bLink">Link a different file</button><button type="button" id="bUnlink">Unlink</button></div>'}
+  else if(fh){msg.textContent=`The browser needs your OK again to edit ${fh.name}.`;
+    box.innerHTML=`<div class="row"><button type="button" class="pri" id="bRe">Reconnect ${esc(fh.name)}</button><button type="button" id="bLink">Pick a different file</button></div>`}
+  else{msg.textContent='Pick the CSV in your shared iCloud Drive folder once. After that every change saves straight to it, and edits from family members show up automatically.';
+    box.innerHTML='<div class="row"><button type="button" class="pri" id="bLink">Link the family CSV</button><button type="button" id="bCreate">Create a new shared CSV</button></div>'}
+  const on=(id,f)=>{const b=$('#'+id);if(b)b.onclick=f};
+  on('bLink',linkPick);on('bCreate',linkCreate);
+  on('bRe',async()=>{if(await perm(fh,true)){linkOK=true;await linkRead(dirty);render();linkUI();toast(`Reconnected ${fh.name}`)}});
+  on('bUnlink',()=>{fh=null;linkOK=false;keepHandle(null);render();linkUI();toast('Unlinked. Use Save CSV to save a copy.')});
+}
+
+/* ---------- boot ---------- */
+let had=false;
+try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s&&Array.isArray(s.rows)){had=true;rows=s.rows;fileName=s.fileName||'';sample=!!s.sample}}catch(e){}
+if(!had){rows=sampleRows();sample=true}
+render();linkUI();
+if(FSA){loadHandle().then(async h=>{if(!h)return;fh=h;
+  if(await perm(h,false)){linkOK=true;try{await linkRead(dirty)}catch(e){linkOK=false}}
+  render();linkUI()});
+  setInterval(linkPoll,5000);addEventListener('focus',linkPoll)}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
