@@ -130,11 +130,14 @@ main{padding-block:22px 80px}
 .sheet{background:var(--card);width:min(560px,100%);max-height:92vh;overflow:auto;border-radius:18px;padding:20px;box-shadow:0 20px 60px rgb(0 0 0/.3)}
 @media(min-width:700px){.veil{align-items:center}}
 .sheet h3{font-size:22px;margin-bottom:14px}
-.f{display:grid;gap:4px;margin-bottom:12px}
+.f{display:grid;gap:4px;margin-bottom:12px;align-content:start}
 .f input,.f select,.f textarea{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
 .f textarea{min-height:96px;resize:vertical}
 .two{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
-.inline{display:flex;gap:8px}.inline input{flex:1}
+.every{display:flex;border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}.every:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.f .every input,.f .every select{border:0;border-radius:0;outline:0;background:transparent}.f .every input{width:4.5em;flex:none;text-align:center}.f .every select{flex:1;border-left:1px solid var(--line)}
+.f .every input[type=date]{flex:1;width:auto;text-align:start}.tiny{border:0;border-left:1px solid var(--line);border-radius:0;background:transparent;min-height:42px;padding:0 14px;font-size:15px}
+.hint{font-size:13px;color:var(--mute)}
 .err{color:var(--red);font-size:14px;min-height:1.2em}
 .sheet .row{justify-content:space-between}
 .del{color:var(--red)}
@@ -151,7 +154,9 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS='homechecks.v1';
 const COLS=['ID','Type','Property','Room','Item','Category','Check every (days)','Last checked','Next due','Status','Notes','Updated'];
-const FREQS=[[7,'Weekly'],[14,'Every 2 weeks'],[30,'Monthly'],[90,'Every 3 months'],[180,'Every 6 months'],[365,'Yearly'],[730,'Every 2 years']];
+const UNITS=[[1,'day'],[7,'week'],[30,'month'],[365,'year']];
+const split=d=>{d=+d||90;for(const [u,l] of [...UNITS].reverse())if(d%u===0)return{n:d/u,u,l};return{n:d,u:1,l:'day'}};
+const every=d=>{if(!+d)return'No schedule';const {n,l}=split(d);return n===1?({day:'Daily',week:'Weekly',month:'Monthly',year:'Yearly'})[l]:`Every ${n} ${l}s`};
 const CATS=['Appliance','Plumbing','Ventilation','HVAC','Electrical','Safety','Roof & exterior','Water heater','Other'];
 const DEF_PATH='~/Library/Mobile Documents/com~apple~CloudDocs/Family/home-checks.csv';
 
@@ -241,11 +246,11 @@ function tree(){
 const chips=c=>`<div class="chips">${c.red?`<span class="chip" style="--c:var(--red);--b:var(--redbg)">${c.red} check now</span>`:''}${c.org?`<span class="chip" style="--c:var(--org);--b:var(--orgbg)">${c.org} soon</span>`:''}<span class="chip" style="--c:var(--grn);--b:var(--grnbg)">${c.grn} good</span></div>`;
 const worst=c=>c.red?'var(--red)':c.org?'var(--org)':'var(--grn)';
 const tally=c=>[['red','Check now'],['org','Soon'],['grn','Good']].map(([k,l])=>`<div class="t" style="--c:var(--${k})"><b>${c[k]}</b><span class="lab">${l}</span></div>`).join('');
-function itemCard(i,where){const s=stat(i),f=FREQS.find(x=>x[0]===+i.freq);
+function itemCard(i,where){const s=stat(i);
   return `<div class="card" tabindex="0" role="button" data-edit="${esc(i.id)}" style="--c:var(--${s.k})">
   <h3>${esc(i.item)}</h3>${where?`<div class="meta">${esc(where)}</div>`:''}
   <div class="due">${esc(s.txt)}</div>
-  <div class="meta">${i.category?esc(i.category)+' · ':''}${f?f[1]:i.freq?'Every '+esc(i.freq)+' days':'No schedule'}${i.last?' · last checked '+esc(nice(pdate(i.last))):''}</div>
+  <div class="meta">${i.category?esc(i.category)+' · ':''}${every(i.freq)}${i.last?' · last checked '+esc(nice(pdate(i.last))):''}</div>
   ${i.notes?`<div class="note">${esc(i.notes)}</div>`:''}
   <div class="row"><button type="button" data-check="${esc(i.id)}">Checked today</button></div></div>`}
 function groupCard(g,kind){return `<div class="card" tabindex="0" role="button" data-go="${esc(g.row.id)}" data-kind="${kind}" style="--c:${worst(g.c)}">
@@ -296,21 +301,19 @@ function openEditor(kind,id){
   const r=id?rows.find(x=>x.id===id):null;kind=r?r.type:kind;delArm=false;
   const P=rows.find(x=>x.id===view.p),Rm=rows.find(x=>x.id===view.r);
   const name=r?(kind==='property'?r.property:kind==='room'?r.room:r.item):'';
-  const fr=r?+r.freq||90:90,preset=FREQS.some(f=>f[0]===fr);
+  const sp=split(r?.freq);
   const label={property:'property',room:'room',item:'item'}[kind];
   $('#sheet').innerHTML=`<h3>${r?'Edit':'Add'} ${label}</h3>
   <div class="f"><label class="lab" for="eName">${kind==='item'?'Appliance or utility':kind==='room'?'Room name':'Property name'}</label><input id="eName" required value="${esc(name)}" placeholder="${kind==='item'?'e.g. Bathroom vent fan':kind==='room'?'e.g. Kitchen':'e.g. Our house'}"></div>
-  ${kind==='item'?`<div class="two"><div class="f"><label class="lab" for="eCat">Category</label><input id="eCat" list="cats" value="${esc(r?.category||'')}"><datalist id="cats">${CATS.map(c=>`<option value="${c}">`).join('')}</datalist></div>
-   <div class="f"><label class="lab" for="eLast">Last checked</label><input id="eLast" type="date" value="${esc(r?.last||'')}"></div></div>
-   <div class="two"><div class="f"><label class="lab" for="eFreq">Check how often</label><select id="eFreq">${FREQS.map(f=>`<option value="${f[0]}"${preset&&f[0]===fr?' selected':''}>${f[1]}</option>`).join('')}<option value="x"${preset?'':' selected'}>Custom…</option></select></div>
-   <div class="f"><label class="lab" for="eDays">Days between checks</label><input id="eDays" type="number" min="1" max="3650" inputmode="numeric" value="${fr}"></div></div>
-   <div class="row" style="justify-content:flex-start;margin:-4px 0 12px"><button type="button" id="eToday">Checked today</button><button type="button" id="eClear">Never checked</button></div>`:''}
+  ${kind==='item'?`<div class="f"><label class="lab" for="eCat">Category</label><input id="eCat" list="cats" value="${esc(r?.category||'')}" placeholder="e.g. Plumbing"><datalist id="cats">${CATS.map(c=>`<option value="${c}">`).join('')}</datalist></div>
+   <div class="two"><div class="f"><label class="lab" for="eN">Check every</label><div class="every"><input id="eN" type="number" min="1" max="999" inputmode="numeric" value="${sp.n}"><select id="eU" aria-label="Time unit">${UNITS.map(([u,l])=>`<option value="${u}"${u===sp.u?' selected':''}>${l}${sp.n===1?'':'s'}</option>`).join('')}</select></div></div>
+   <div class="f"><label class="lab" for="eLast">Last checked</label><div class="every"><input id="eLast" type="date" value="${esc(r?.last||'')}"><button type="button" id="eToday" class="tiny">Today</button></div><span class="hint">Leave blank if it has never been checked.</span></div></div>`:''}
   <div class="f"><label class="lab" for="eNotes">Notes</label><textarea id="eNotes" placeholder="${kind==='item'?'Filter size, model number, what you found…':'Address, access notes…'}">${esc(r?.notes||'')}</textarea></div>
   <div class="err" id="eErr"></div>
   <div class="row"><div class="row" style="margin:0">${r?`<button type="button" class="del" id="eDel">Delete</button>`:''}</div><div class="row" style="margin:0"><button type="button" id="eCancel">Cancel</button><button class="pri" type="submit">Save</button></div></div>`;
   $('#veil').classList.add('on');setTimeout(()=>$('#eName').focus(),30);
-  if(kind==='item'){$('#eFreq').onchange=e=>{if(e.target.value!=='x')$('#eDays').value=e.target.value};$('#eDays').oninput=e=>{$('#eFreq').value=FREQS.some(f=>f[0]===+e.target.value)?e.target.value:'x'};
-    $('#eToday').onclick=()=>{$('#eLast').value=dkey(today())};$('#eClear').onclick=()=>{$('#eLast').value=''}}
+  if(kind==='item'){$('#eN').oninput=e=>{const one=+e.target.value===1;[...$('#eU').options].forEach((o,k)=>o.textContent=UNITS[k][1]+(one?'':'s'))};
+    $('#eToday').onclick=()=>{$('#eLast').value=dkey(today())}}
   $('#eCancel').onclick=closeEditor;
   if(r)$('#eDel').onclick=()=>{
     const kids=kind==='property'?rows.filter(x=>x.property===r.property&&x!==r).length:kind==='room'?rows.filter(x=>x.type==='item'&&x.property===r.property&&x.room===r.room).length:0;
@@ -324,7 +327,7 @@ function openEditor(kind,id){
     const pName=r?r.property:P?.property,rName=r?r.room:Rm?.room;
     const clash=kind==='property'?rows.some(x=>x.type==='property'&&x.property.toLowerCase()===nm.toLowerCase()&&x!==r):kind==='room'?rows.some(x=>x.type==='room'&&x.property===pName&&x.room.toLowerCase()===nm.toLowerCase()&&x!==r):false;
     if(clash){err.textContent=`There is already a ${label} with that name.`;return}
-    let days=0;if(kind==='item'){days=parseInt($('#eDays').value);if(!(days>=1&&days<=3650)){err.textContent='Days between checks must be 1 to 3650.';return}}
+    let days=0;if(kind==='item'){const n=parseInt($('#eN').value);days=n*+$('#eU').value;if(!(n>=1&&days<=3650)){err.textContent='Pick an interval between 1 day and 10 years.';return}}
     snap();const notes=$('#eNotes').value;
     if(r){
       if(kind==='property'&&nm!==r.property){const old=r.property;rows.forEach(x=>{if(x.property===old){x.property=nm;stamp(x)}})}
