@@ -140,7 +140,7 @@ main{padding-block:22px 80px}
 .hint{font-size:13px;color:var(--mute)}
 .err{color:var(--red);font-size:14px;min-height:1.2em}
 .sheet .row{justify-content:space-between}
-.del{color:var(--red)}
+.del{color:var(--red)}.del.ghost{border-color:transparent;background:transparent}.del.armed{background:var(--red);color:#fff;border-color:var(--red)}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:none;gap:12px;align-items:center;z-index:30;max-width:calc(100% - 24px);font-size:15px}
 .toast.on{display:flex}
 .toast button{background:transparent;color:var(--bg);border-color:var(--mute);min-height:38px}
@@ -252,7 +252,7 @@ function itemCard(i,where){const s=stat(i);
   <div class="due">${esc(s.txt)}</div>
   <div class="meta">${i.category?esc(i.category)+' · ':''}${every(i.freq)}${i.last?' · last checked '+esc(nice(pdate(i.last))):''}</div>
   ${i.notes?`<div class="note">${esc(i.notes)}</div>`:''}
-  <div class="row"><button type="button" data-check="${esc(i.id)}">Checked today</button></div></div>`}
+  <div class="row"><button type="button" data-check="${esc(i.id)}">Checked today</button><button type="button" class="del ghost" data-del="${esc(i.id)}">Remove</button></div></div>`}
 function groupCard(g,kind){return `<div class="card" tabindex="0" role="button" data-go="${esc(g.row.id)}" data-kind="${kind}" style="--c:${worst(g.c)}">
   <h3>${esc(g.name)}</h3><div class="meta">${kind==='p'?`${g.rooms.length} room${g.rooms.length===1?'':'s'} · `:''}${g.items.length} item${g.items.length===1?'':'s'}</div>${chips(g.c)}${g.row.notes?`<div class="note">${esc(g.row.notes)}</div>`:''}</div>`}
 const emptyBox=(t,s)=>`<div class="empty"><b>${t}</b>${s}</div>`;
@@ -274,11 +274,11 @@ function render(){
       ${hits.length?`<div class="stack">${hits.map(x=>itemCard(x.i,x.w)).join('')}</div>`:emptyBox(ql?'No matches':'All clear',ql?'Try another word.':'Nothing is overdue or due soon.')}`:'');
   }else if(!R){title=P.name;c=P.c;sub=P.row.notes?esc(P.row.notes):'Rooms with overdue items rise to the top.';
     cr.push(`<b>${esc(P.name)}</b>`);
-    acts=`<button type="button" data-edit="${esc(P.row.id)}">Edit property</button><button type="button" class="pri" data-add="room">Add room</button>`;
+    acts=`<button type="button" data-edit="${esc(P.row.id)}">Edit property</button><button type="button" class="del" data-del="${esc(P.row.id)}">Delete property</button><button type="button" class="pri" data-add="room">Add room</button>`;
     body=P.rooms.length?`<div class="stack">${P.rooms.map(r=>groupCard(r,'r')).join('')}</div>`:emptyBox('No rooms yet','Add rooms like Kitchen, Bathroom or Garage.');
   }else{title=R.name;c=R.c;sub=R.row.notes?esc(R.row.notes):'Tap a card to edit its schedule or notes.';
     cr.push(`<button type="button" data-nav="${esc(P.row.id)}">${esc(P.name)}</button>`,`<b>${esc(R.name)}</b>`);
-    acts=`<button type="button" data-edit="${esc(R.row.id)}">Edit room</button><button type="button" class="pri" data-add="item">Add item</button>`;
+    acts=`<button type="button" data-edit="${esc(R.row.id)}">Edit room</button><button type="button" class="del" data-del="${esc(R.row.id)}">Delete room</button><button type="button" class="pri" data-add="item">Add item</button>`;
     body=R.items.length?`<div class="stack">${R.items.map(i=>itemCard(i)).join('')}</div>`:emptyBox('Nothing tracked here yet','Add appliances and utilities, such as a toilet, sink or vent fan.');
   }
   $('#crumbs').innerHTML=cr.join('<span aria-hidden="true">›</span>');$('#title').textContent=title;$('#sub').innerHTML=sub;$('#headActs').innerHTML=acts;
@@ -294,6 +294,15 @@ let tt=0;function toast(m,undo){$('#toastMsg').textContent=m;$('#toastUndo').sty
 $('#toastUndo').onclick=()=>{if(!undoSnap)return;rows=JSON.parse(undoSnap);undoSnap=null;$('#toast').classList.remove('on');changed()};
 const stamp=r=>{r.updated=new Date().toISOString()};
 function markChecked(id){const r=rows.find(x=>x.id===id);if(!r)return;snap();r.last=dkey(today());stamp(r);changed(`${r.item} marked checked today`)}
+
+/* ---------- delete ---------- */
+const nameOf=r=>r.type==='property'?r.property:r.type==='room'?r.room:r.item;
+const kidsOf=r=>r.type==='property'?rows.filter(x=>x.property===r.property&&x!==r):r.type==='room'?rows.filter(x=>x.type==='item'&&x.property===r.property&&x.room===r.room):[];
+function delAsk(r){const k=kidsOf(r),nr=k.filter(x=>x.type==='room').length,ni=k.filter(x=>x.type==='item').length;
+  const parts=[nr&&`${nr} room${nr===1?'':'s'}`,ni&&`${ni} item${ni===1?'':'s'}`].filter(Boolean);
+  return parts.length?`Delete with ${parts.join(' and ')}?`:'Press again to delete'}
+function removeRow(r){snap();const gone=[r,...kidsOf(r)];gone.forEach(x=>deleted.add(x.id));rows=rows.filter(x=>!gone.includes(x));
+  if(r.type==='property')view={p:null,r:null};if(r.type==='room')view.r=null;changed(`Deleted ${nameOf(r)}`)}
 
 /* ---------- editor ---------- */
 let delArm=false;
@@ -315,12 +324,7 @@ function openEditor(kind,id){
   if(kind==='item'){$('#eN').oninput=e=>{const one=+e.target.value===1;[...$('#eU').options].forEach((o,k)=>o.textContent=UNITS[k][1]+(one?'':'s'))};
     $('#eToday').onclick=()=>{$('#eLast').value=dkey(today())}}
   $('#eCancel').onclick=closeEditor;
-  if(r)$('#eDel').onclick=()=>{
-    const kids=kind==='property'?rows.filter(x=>x.property===r.property&&x!==r).length:kind==='room'?rows.filter(x=>x.type==='item'&&x.property===r.property&&x.room===r.room).length:0;
-    if(!delArm){delArm=true;$('#eDel').textContent=kids?`Delete with ${kids} inside?`:'Press again to delete';return}
-    snap();const gone=rows.filter(x=>x===r||(kind==='property'&&x.property===r.property)||(kind==='room'&&x.type==='item'&&x.property===r.property&&x.room===r.room));
-    gone.forEach(x=>deleted.add(x.id));rows=rows.filter(x=>!gone.includes(x));
-    if(kind==='property')view={p:null,r:null};if(kind==='room')view.r=null;closeEditor();changed(`Deleted ${name}`)};
+  if(r)$('#eDel').onclick=()=>{if(!delArm){delArm=true;$('#eDel').textContent=delAsk(r);return}closeEditor();removeRow(r)};
   $('#sheet').onsubmit=e=>{e.preventDefault();
     const nm=$('#eName').value.trim(),err=$('#eErr');if(!nm){err.textContent='Give it a name.';return}
     if(/[\r\n]/.test(nm)){err.textContent='Names must be one line.';return}
@@ -346,7 +350,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#veil').classLis
 
 /* ---------- clicks ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-check],[data-edit],[data-go],[data-nav],[data-add]');if(!t)return;
+  const t=e.target.closest('[data-del],[data-check],[data-edit],[data-go],[data-nav],[data-add]');if(!t)return;
+  if(t.dataset.del){e.stopPropagation();const r=rows.find(x=>x.id===t.dataset.del);if(!r)return;
+    if(!t.dataset.armed){t.dataset.armed='1';const was=t.textContent;t.textContent=delAsk(r);t.classList.add('armed');setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent=was;t.classList.remove('armed')}},4000);return}
+    removeRow(r);return}
   if(t.dataset.check){e.stopPropagation();markChecked(t.dataset.check);return}
   if(t.dataset.add)return openEditor(t.dataset.add);
   if(t.dataset.edit)return openEditor(null,t.dataset.edit);
