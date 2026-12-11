@@ -417,6 +417,8 @@ async function linkPoll(){
   try{const f=await fh.getFile();if(f.lastModified!==lastMod){busy=true;try{await linkRead(dirty)}finally{busy=false}render();toast('Updated with changes from the family file')}}catch(e){}}
 async function useHandle(h,fresh){
   if(!(await perm(h,true))){toast('The browser did not allow editing that file.');return}
+  if(fresh){let existing=[];try{const f=await h.getFile();if(f.size)existing=rowsFromCSV(await f.text())}catch(e){toast('That file is not a Home Checks CSV, so it was left alone. Pick a new file name.');return}
+    if(existing.length)fresh=false}
   fh=h;linkOK=true;keepHandle(h);
   if(fresh){if(sample){rows=[];sample=false}await linkSave();toast(`Created ${h.name}. Every change now saves to it.`)}
   else{await linkRead(false);dirty=false;sample=false;deleted.clear();view={p:null,r:null};toast(`Linked ${h.name}: changes now save automatically`)}
@@ -431,7 +433,7 @@ function linkUI(){
   else if(fh){msg.textContent=`The browser needs your OK again to edit ${fh.name}.`;
     box.innerHTML=`<div class="row"><button type="button" class="pri" id="bRe">Reconnect ${esc(fh.name)}</button><button type="button" id="bLink">Pick a different file</button></div>`}
   else{msg.textContent='Pick the CSV in your shared iCloud Drive folder once. After that every change saves straight to it, and edits from family members show up automatically.';
-    box.innerHTML='<div class="row"><button type="button" class="pri" id="bLink">Link the family CSV</button><button type="button" id="bCreate">Create a new shared CSV</button></div>'}
+    box.innerHTML='<div class="row"><button type="button" class="pri" id="bLink">Link the family CSV</button><button type="button" id="bCreate">First time? Create the file</button></div><p class="hint">If the family file already exists, use Link. Create is only for the very first setup.</p>'}
   const on=(id,f)=>{const b=$('#'+id);if(b)b.onclick=f};
   on('bLink',linkPick);on('bCreate',linkCreate);
   on('bRe',async()=>{if(await perm(fh,true)){linkOK=true;await linkRead(dirty);render();linkUI();toast(`Reconnected ${fh.name}`)}});
