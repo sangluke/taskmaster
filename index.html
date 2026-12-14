@@ -148,6 +148,10 @@ main{padding-block:22px 80px}
 .months button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .checks label{display:flex;gap:10px;align-items:center;min-height:36px;font-size:15px}.checks input{width:20px;height:20px;min-height:0}
 .plist{list-style:none;padding:0;margin:6px 0;display:grid;gap:2px}.plist li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.plist .lnk{padding:0 4px 0 0}
+.rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px;margin:4px 0 6px}
+.rooms label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px}.f .rooms input{width:64px;flex:none;text-align:center}
+.f input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none;padding:0;margin:0}
+.checks{display:grid;gap:2px}.checks label,label.checks{display:flex;gap:10px;align-items:center;justify-content:flex-start;min-height:36px;font-size:15px}
 .empty{background:var(--card);border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--mute)}
 .empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
 </style>
@@ -189,6 +193,38 @@ const monList=m=>(m||[]).map(x=>MON[x-1]).join(', ');
 const every=t=>{if(t.months?.length)return 'In '+monList(t.months);const d=+t.freq;if(!d)return'No schedule';const {n,l}=split(d);return n===1?({day:'Daily',week:'Weekly',month:'Monthly',year:'Yearly'})[l]:`Every ${n} ${l}s`};
 const CATS=['Appliance','Plumbing','Ventilation','HVAC','Electrical','Safety','Roof & exterior','Water heater','Other'];
 const TASKS=['Inspect','Clean','Replace filter','Check batteries','Test','Flush','Service','Change settings for the season'];
+
+/* ---------- standard-house templates: [item, category, notes, [[task, days or [months], notes]]] ---------- */
+const SEASONS=[3,6,9,12];
+const STD={
+  thermostat:['Thermostat','HVAC','',[['Check batteries',180],['Change settings for the season',SEASONS,'Cooling settings for summer, heating for winter, off in between if you can.']]],
+  smoke:['Smoke detector','Safety','',[['Test alarm',30],['Replace batteries',365]]],
+  smokeco:['Smoke & CO detector','Safety','',[['Test alarm',30],['Replace batteries',365]]],
+  windows:['Windows','Roof & exterior','',[['Check locks and seals',365]]],
+  fan:['Ceiling fan','Electrical','',[['Dust blades',90],['Switch direction for the season',[4,10],'Counter-clockwise in summer, clockwise in winter.']]],
+  extinguisher:['Fire extinguisher','Safety','',[['Check pressure gauge',30]]],
+};
+const T=(k)=>STD[k];
+const ROOMS={
+  'Kitchen':[['Refrigerator','Appliance','',[['Vacuum condenser coils',180],['Replace water filter',180]]],['Oven & range','Appliance','',[['Deep clean',90]]],['Microwave','Appliance','',[['Clean inside and check door seal',30]]],
+    ['Dishwasher','Appliance','',[['Clean filter',30],['Check hoses for leaks',365]]],['Range hood','Ventilation','',[['Clean grease filter',90]]],['Garbage disposal','Plumbing','',[['Clean',30]]],
+    ['Kitchen sink','Plumbing','',[['Check under the sink for leaks',90]]],T('extinguisher')],
+  'Bathroom':[['Toilet','Plumbing','',[['Check flapper and fill valve',180]]],['Sink','Plumbing','',[['Clean drain stopper',90],['Check under the sink for leaks',90]]],
+    ['Shower & tub','Plumbing','',[['Clean drain',90],['Inspect caulk and grout',365]]],['Exhaust fan','Ventilation','',[['Clean grille',180]]]],
+  'Bedroom':[T('thermostat'),T('smoke'),T('windows'),T('fan')],
+  'Living room':[T('thermostat'),T('smoke'),T('windows'),T('fan')],
+  'Hallway':[T('smokeco'),T('thermostat')],
+  'Laundry room':[['Washer','Appliance','',[['Clean drum and door seal',30],['Check hoses for leaks',365]]],['Dryer','Appliance','',[['Clean the vent duct',365]]]],
+  'Garage':[['Water heater','Water heater','',[['Flush tank',365],['Test pressure relief valve',365]]],['Furnace','HVAC','',[['Replace filter',90],['Professional service',365]]],
+    ['Garage door opener','Electrical','',[['Lubricate and test auto-reverse',180]]],T('extinguisher')],
+  'Exterior':[['Gutters','Roof & exterior','',[['Clean out',[4,11]]]],['Roof','Roof & exterior','',[['Inspect for damage',365]]],['Outdoor faucets','Plumbing','',[['Shut off and drain for winter',[11]],['Turn back on',[3]]]]],
+};
+const HOUSE=[['Kitchen',1],['Bathroom',2],['Bedroom',3],['Living room',1],['Hallway',1],['Laundry room',1],['Garage',1],['Exterior',1]];
+const STD_ITEMS=(()=>{const m=new Map();Object.values(ROOMS).flat().forEach(d=>{if(!m.has(d[0]))m.set(d[0],d)});return[...m.values()].sort((a,b)=>a[0].localeCompare(b[0]))})();
+let stdLast='';
+function addStdTasks(prop,room,item,def){def[3].forEach(([t,s,n=''])=>{const r=blank({type:'task',property:prop,room,item,task:t,freq:Array.isArray(s)?'':s,months:Array.isArray(s)?[...s]:[],last:stdLast,notes:n});stamp(r);rows.push(r)});return def[3].length}
+function addStdItem(prop,room,def){const it=blank({type:'item',property:prop,room,item:def[0],category:def[1],notes:def[2]});stamp(it);rows.push(it);return addStdTasks(prop,room,def[0],def)}
+function addStdRoom(prop,room,defs){const r=blank({type:'room',property:prop,room});stamp(r);rows.push(r);let n=0;defs.forEach(d=>n+=addStdItem(prop,room,d));return{r,n}}
 
 /* ---------- dates ---------- */
 const pad=n=>String(n).padStart(2,'0');
@@ -387,17 +423,30 @@ function editPlace(kind,id){
   const r=id?rows.find(x=>x.id===id):null;kind=r?r.type:kind;const P=rows.find(x=>x.id===view.p);
   sheet(`<h3>${r?'Edit':'Add'} ${kind}</h3>
   <div class="f"><label class="lab" for="eName">${kind==='room'?'Room name':'Property name'}</label><input id="eName" value="${esc(r?nameOf(r):'')}" placeholder="${kind==='room'?'e.g. Kitchen':'e.g. Our house'}"></div>
+  ${r?'':kind==='property'?`<div class="f"><span class="lab">Start with</span><div class="seg" role="group" aria-label="Start with"><button type="button" id="tEmpty" aria-pressed="true">Empty</button><button type="button" id="tStd" aria-pressed="false">Standard house</button></div>
+    <div id="tRooms" hidden><div class="rooms">${HOUSE.map(([n,k])=>`<label><span>${n}${n==='Bedroom'||n==='Bathroom'?'s':''}</span><input type="number" min="0" max="9" inputmode="numeric" data-room="${n}" value="${k}"></label>`).join('')}</div><span class="hint">Set a room to 0 to leave it out. Each room comes with its usual items and tasks; delete what you don't have.</span><label class="checks"><input type="checkbox" id="tClock" checked> Start the clock today</label><span class="hint">Counts the new tasks as done today, so they come due on schedule. Untick to show them all as never done (red) until each is checked.</span></div></div>`
+   :`<div class="f"><label class="lab" for="eType">Room type</label><select id="eType"><option value="">Custom: I'll add items myself</option>${Object.keys(ROOMS).map(k=>`<option>${k}</option>`).join('')}</select><div id="tItems" class="checks"></div><div id="tClockBox" hidden><label class="checks"><input type="checkbox" id="tClock" checked> Start the clock today</label><span class="hint">Counts the new tasks as done today, so they come due on schedule. Untick to show them all as never done (red) until each is checked.</span></div></div>`}
   <div class="f"><label class="lab" for="eNotes">Notes</label><textarea id="eNotes" placeholder="Address, access notes…">${esc(r?.notes||'')}</textarea></div>${foot(!!r)}`);
   if(r)wireDel(r);
+  const tStd=$('#tStd');if(tStd){const set=m=>{$('#tEmpty').setAttribute('aria-pressed',!m);tStd.setAttribute('aria-pressed',m);$('#tRooms').hidden=!m};$('#tEmpty').onclick=()=>set(false);tStd.onclick=()=>set(true)}
+  const eType=$('#eType');if(eType)eType.onchange=()=>{const k=eType.value,nm=$('#eName');
+    if(k&&(!nm.value.trim()||nm.dataset.auto)){const taken=n=>rows.some(x=>x.type==='room'&&x.property===P?.property&&x.room.toLowerCase()===n.toLowerCase());
+      const same=rows.filter(x=>x.type==='room'&&x.property===P?.property&&new RegExp('^'+k+'( \\d+)?$','i').test(x.room)).length;let i=same+1,n=same?`${k} ${i}`:k;while(taken(n))n=`${k} ${++i}`;nm.value=n;nm.dataset.auto='1'}
+    $('#tClockBox').hidden=!k;$('#tItems').innerHTML=k?ROOMS[k].map((d,i)=>`<label><input type="checkbox" data-ti="${i}" checked> ${esc(d[0])} <span class="hint">${plural(d[3].length,'task')}</span></label>`).join(''):''};
   $('#sheet').onsubmit=e=>{e.preventDefault();const nm=$('#eName').value.trim();if(!oneLine(nm))return;
     const pName=r?r.property:P?.property;
     const clash=kind==='property'?rows.some(x=>x.type==='property'&&x.property.toLowerCase()===nm.toLowerCase()&&x!==r):rows.some(x=>x.type==='room'&&x.property===pName&&x.room.toLowerCase()===nm.toLowerCase()&&x!==r);
     if(clash)return fail(`There is already a ${kind} with that name.`);
-    snap();const notes=$('#eNotes').value;
+    snap();const notes=$('#eNotes').value;stdLast=$('#tClock')?.checked?dkey(today()):'';
     if(r){if(kind==='property'&&nm!==r.property){const old=r.property;rows.forEach(x=>{if(x.type!=='contact'&&x.property===old){x.property=nm;stamp(x)}})}
       if(kind==='room'&&nm!==r.room){const old=r.room;rows.forEach(x=>{if(x.property===r.property&&x.room===old&&x.type!=='property'){x.room=nm;stamp(x)}})}
       r.notes=notes;stamp(r)}
-    else{const n=blank({type:kind,property:kind==='property'?nm:pName,room:kind==='room'?nm:'',notes});stamp(n);rows.push(n);if(kind==='property')view={p:n.id,r:null};else view.r=n.id}
+    else if(kind==='room'&&$('#eType').value){const defs=ROOMS[$('#eType').value].filter((d,i)=>$(`[data-ti="${i}"]`).checked);const {r:n2,n}=addStdRoom(pName,nm,defs);n2.notes=notes;view.r=n2.id;closeEditor();changed(`Added ${nm} with ${plural(defs.length,'item')} and ${plural(n,'task')}`);return}
+    else{const n=blank({type:kind,property:kind==='property'?nm:pName,room:kind==='room'?nm:'',notes});stamp(n);rows.push(n);if(kind==='property')view={p:n.id,r:null};else view.r=n.id;
+      if(kind==='property'&&$('#tStd').getAttribute('aria-pressed')==='true'){let nr=0,nt=0;
+        document.querySelectorAll('[data-room]').forEach(inp=>{const k=$(`[data-room="${inp.dataset.room}"]`)&&Math.min(9,Math.max(0,parseInt(inp.value)||0)),base=inp.dataset.room;
+          for(let i=1;i<=k;i++){nt+=addStdRoom(nm,k>1?`${base} ${i}`:base,ROOMS[base]).n;nr++}});
+        closeEditor();changed(`Added ${nm} with ${plural(nr,'room')} and ${plural(nt,'task')}`);return}}
     closeEditor();changed(r?'Saved':`Added ${nm}`)};
 }
 
@@ -407,18 +456,19 @@ function editItem(id){
   const others=rows.filter(x=>x.type==='item'&&x!==r);
   const src=others.map(x=>({x,n:rows.filter(t=>t.type==='task'&&inItem(t,x)).length})).filter(o=>o.n);
   sheet(`<h3>${r?'Edit':'Add'} item</h3>
-  <div class="f"><label class="lab" for="eName">Appliance or utility</label><input id="eName" list="iNames" value="${esc(r?.item||'')}" placeholder="e.g. Thermostat">${dlist('iNames',others.map(x=>x.item))}</div>
-  ${r?'':`<div class="f"><label class="lab" for="eSrc">Copy tasks from</label><select id="eSrc"><option value="">Nothing: I'll add tasks myself</option>${src.map(o=>`<option value="${esc(o.x.id)}">${esc(o.x.item)} — ${esc(o.x.property)} › ${esc(o.x.room)} (${plural(o.n,'task')})</option>`).join('')}</select><span class="hint">Copies the tasks, schedules and who they're assigned to. Done dates start fresh.</span></div>`}
+  <div class="f"><label class="lab" for="eName">Appliance or utility</label><input id="eName" list="iNames" value="${esc(r?.item||'')}" placeholder="e.g. Thermostat">${dlist('iNames',[...others.map(x=>x.item),...STD_ITEMS.map(d=>d[0])])}</div>
+  ${r?'':`<div class="f"><label class="lab" for="eSrc">Start with tasks from</label><select id="eSrc"><option value="">Nothing: I'll add tasks myself</option>${src.length?`<optgroup label="From your homes">${src.map(o=>`<option value="${esc(o.x.id)}">${esc(o.x.item)} — ${esc(o.x.property)} › ${esc(o.x.room)} (${plural(o.n,'task')})</option>`).join('')}</optgroup>`:''}<optgroup label="Standard items">${STD_ITEMS.map(d=>`<option value="std:${esc(d[0])}">${esc(d[0])} (${plural(d[3].length,'task')})</option>`).join('')}</optgroup></select><span class="hint">Copies the tasks, schedules and who they're assigned to. Done dates start fresh.</span></div>`}
   <div class="f"><label class="lab" for="eCat">Category</label><input id="eCat" list="cats" value="${esc(r?.category||'')}" placeholder="e.g. HVAC">${dlist('cats',[...CATS,...rows.map(x=>x.category)])}</div>
   <div class="f"><label class="lab" for="eNotes">Notes</label><textarea id="eNotes" placeholder="Model number, filter size, where the manual is…">${esc(r?.notes||'')}</textarea></div>${foot(!!r)}`);
   if(r)wireDel(r);
-  const nm=$('#eName');if(!r)nm.oninput=()=>{const v=nm.value.trim().toLowerCase(),m=src.find(o=>o.x.item.toLowerCase()===v);if(m){$('#eSrc').value=m.x.id;if(!$('#eCat').value)$('#eCat').value=m.x.category||''}};
+  const nm=$('#eName');if(!r)nm.oninput=()=>{const v=nm.value.trim().toLowerCase(),m=src.find(o=>o.x.item.toLowerCase()===v),d=STD_ITEMS.find(d=>d[0].toLowerCase()===v);if(m){$('#eSrc').value=m.x.id;if(!$('#eCat').value)$('#eCat').value=m.x.category||''}else if(d){$('#eSrc').value='std:'+d[0];if(!$('#eCat').value)$('#eCat').value=d[1]}};
   $('#sheet').onsubmit=e=>{e.preventDefault();const n=nm.value.trim();if(!oneLine(n))return;
     if(rows.some(x=>x.type==='item'&&x!==r&&x.property===Rm.property&&x.room===Rm.room&&x.item.toLowerCase()===n.toLowerCase()))return fail('This room already has an item with that name.');
     snap();const cat=$('#eCat').value.trim(),notes=$('#eNotes').value;
     if(r){if(n!==r.item){rows.forEach(x=>{if(x.type==='task'&&inItem(x,r)){x.item=n;stamp(x)}})}r.item=n;r.category=cat;r.notes=notes;stamp(r);closeEditor();changed('Saved');return}
     const it=blank({type:'item',property:Rm.property,room:Rm.room,item:n,category:cat,notes});stamp(it);rows.push(it);
-    const s=rows.find(x=>x.id===$('#eSrc').value);let copied=0;
+    const sv=$('#eSrc').value,s=rows.find(x=>x.id===sv);let copied=0;
+    if(sv.startsWith('std:')){const d=STD_ITEMS.find(d=>d[0]===sv.slice(4));if(d){if(!cat)it.category=d[1];copied=addStdTasks(it.property,it.room,n,d)}}
     if(s)rows.filter(t=>t.type==='task'&&inItem(t,s)).forEach(t=>{const c=blank({...t,id:uid(),property:it.property,room:it.room,item:n,last:'',months:[...t.months]});stamp(c);rows.push(c);copied++});
     closeEditor();changed(copied?`Added ${n} with ${plural(copied,'task')}`:`Added ${n}`);
     if(!copied)editTask(null,it.id)};

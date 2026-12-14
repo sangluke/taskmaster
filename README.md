@@ -9,6 +9,7 @@ The first tool here is **Home Checks**: a simple app for tracking home appliance
 ## What it does
 
 - Add as many **properties** as you like, then **rooms**, then the **appliances and utilities** (items) in each room.
+- **Standard house template:** when adding a property, choose "Standard house", set how many bedrooms and bathrooms you have, and every room comes filled with its usual items and tasks (kitchen appliances, bathroom fixtures, a thermostat and smoke detector in each bedroom, water heater and furnace in the garage, gutters and outdoor faucets outside). Adding a single room works the same way: pick a room type and untick what you don't have. "Start the clock today" counts the new tasks as done today so they come due on schedule instead of all showing red.
 - Each item holds **tasks**: a thermostat might have "Check batteries" every 6 months and "Change run times for the season" in March, June, September and December.
   - Repeat a task **every N days, weeks, months or years**, or **in certain months** (due on the 1st of each chosen month).
   - When you add an item, you can **copy the tasks from an item you already set up** elsewhere (for example, every thermostat gets the same two tasks).
