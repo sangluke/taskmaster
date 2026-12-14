@@ -8,14 +8,18 @@ The first tool here is **Home Checks**: a simple app for tracking home appliance
 
 ## What it does
 
-- Add as many **properties** as you like, then **rooms**, then the **appliances and utilities** in each room.
-- Give each item a check interval (weekly, monthly, every 3 months, yearly, or any number of days), the date it was last checked, and notes.
-- Every item gets a colour:
-  - 🔴 **Check now**: overdue, due today, or never checked
-  - 🟠 **Soon**: in the last 15% of its interval (at most 30 days before it's due)
+- Add as many **properties** as you like, then **rooms**, then the **appliances and utilities** (items) in each room.
+- Each item holds **tasks**: a thermostat might have "Check batteries" every 6 months and "Change run times for the season" in March, June, September and December.
+  - Repeat a task **every N days, weeks, months or years**, or **in certain months** (due on the 1st of each chosen month).
+  - When you add an item, you can **copy the tasks from an item you already set up** elsewhere (for example, every thermostat gets the same two tasks).
+- **Assign tasks** to family members or companies (a plumber, an HVAC service). Names you've used before are offered as you type, and **More → People & companies** holds everyone's contact details. Filter the "Needs attention" list by person.
+- **Duplicate** a property or a room, with all its items and tasks, to use as a template, then delete what the new place doesn't have.
+- Every task gets a colour:
+  - 🔴 **Check now**: overdue, due today, or never done
+  - 🟠 **Soon**: in the last 15% of its interval (at most 30 days before it's due), or within 14 days for month-based tasks
   - 🟢 **Good**
-- Counts roll up, so a property shows how many items need attention, and each room shows its share. Whatever needs attention sorts to the top.
-- Tap **Checked today** on any item to reset its clock.
+- Counts roll up, so a property shows how many tasks need attention, and each room shows its share. Whatever needs attention sorts to the top.
+- Tap **Done** on any task to mark it done today.
 
 ## Sharing with your family through iCloud
 
@@ -31,22 +35,27 @@ All the data lives in one CSV file, so everyone can use the same list.
 
 ## CSV format
 
-You can also open and edit the file in Numbers or Excel. There is one row per property, room or item:
+You can also open and edit the file in Numbers or Excel. There is one row per property, room, item, task or contact:
 
 | Column | Meaning |
 |---|---|
 | ID | Unique id. Leave blank on rows you add by hand; the app fills it in. |
-| Type | `Property`, `Room` or `Item` |
-| Property | Property name |
-| Room | Room name (blank on property rows) |
-| Item | Appliance or utility name (items only) |
-| Category | e.g. Plumbing, Ventilation, Appliance |
-| Check every (days) | Days between checks |
-| Last checked | `YYYY-MM-DD` (blank means never checked) |
+| Type | `Property`, `Room`, `Item`, `Task` or `Contact` |
+| Property | Property name (blank on contact rows) |
+| Room | Room name |
+| Item | Appliance or utility name |
+| Task | Task name (task rows only) |
+| Category | e.g. Plumbing, HVAC (item rows) |
+| Check every (days) | Days between repeats (tasks on an interval) |
+| Months | Months a task is due, e.g. `Mar Jun Sep Dec` (tasks on a month schedule; leave the days column blank) |
+| Last checked | When the task was last done, `YYYY-MM-DD` (blank means never) |
 | Next due | Written by the app for reference; ignored when reading |
 | Status | Written by the app for reference (Check now / Soon / Good); ignored when reading |
-| Notes | Free text |
+| Assigned to | Person or company (task rows), or the contact's name (contact rows) |
+| Notes | Free text; on contact rows, phone or email |
 | Updated | When the row last changed, used when merging edits |
+
+Files from the earlier version, where the schedule sat on the item, are upgraded automatically: each scheduled item gets an "Inspect" task carrying its schedule.
 
 ## Run it yourself
 

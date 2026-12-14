@@ -80,8 +80,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   </div>
   <div>
     <h3>How colours work</h3>
-    <p class="legend"><span><i class="dot" style="background:var(--red)"></i>Check now: overdue, due today, or never checked</span><span><i class="dot" style="background:var(--org)"></i>Soon: inside the last 15% of its interval (at most 30 days)</span><span><i class="dot" style="background:var(--grn)"></i>Good</span></p>
+    <p class="legend"><span><i class="dot" style="background:var(--red)"></i>Check now: overdue, due today, or never done</span><span><i class="dot" style="background:var(--org)"></i>Soon: inside the last 15% of its interval (at most 30 days)</span><span><i class="dot" style="background:var(--grn)"></i>Good</span></p>
     <div class="row"><button id="bNew">Start an empty list</button><button id="bTpl">Save blank template</button></div>
+  </div>
+  <div>
+    <h3>People &amp; companies</h3>
+    <p>Everyone tasks can be assigned to. Tap a name to rename it or add a phone number.</p>
+    <div id="ppl"></div>
   </div>
 </div></section>
 
@@ -120,6 +125,29 @@ main{padding-block:22px 80px}
 .due{font-weight:700;color:var(--c)}
 .note{font-size:14px;background:var(--bg);border-radius:8px;padding:6px 9px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:4.6em;overflow:hidden}
 .card .row button{min-height:40px;font-size:14px}
+[hidden]{display:none!important}
+.card.item{cursor:default}
+.ihead{display:flex;justify-content:space-between;gap:8px;align-items:start}.ihead .row{margin:0;flex-wrap:nowrap}
+.lnk{min-height:36px;padding:0 8px;border:0;background:none;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.tasks{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:6px}
+.task{display:flex;gap:10px;align-items:center;padding:8px 8px 8px 10px;border-radius:10px;background:var(--bg);cursor:pointer}
+.task:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pip{flex:none;width:12px;height:12px;border-radius:50%;background:var(--c)}
+.tmain{flex:1;display:grid;gap:1px;font-size:15px}.tmain b{font-weight:700}.tmain .meta{font-size:13px;color:var(--mute)}
+.who{justify-self:start;font:600 12px/1 "Archivo Narrow",sans-serif;padding:4px 8px;border-radius:999px;background:var(--card);border:1px solid var(--line);margin-top:3px}
+.done{flex:none;min-height:40px;font-size:14px;padding:0 12px}
+.list .task{background:var(--card);border:1px solid var(--line)}
+.addt{align-self:start;min-height:38px;font-size:14px;border-style:dashed;background:transparent}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.filters .search{flex:1 1 220px;margin:0}
+.filters select{min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px;font-size:16px;flex:0 1 200px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:8px}
+.seg button{flex:1;border:0;border-radius:0;background:var(--bg);min-height:42px;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.months button{min-height:40px;padding:0;font-size:14px;background:var(--bg)}
+.months button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.checks label{display:flex;gap:10px;align-items:center;min-height:36px;font-size:15px}.checks input{width:20px;height:20px;min-height:0}
+.plist{list-style:none;padding:0;margin:6px 0;display:grid;gap:2px}.plist li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.plist .lnk{padding:0 4px 0 0}
 .empty{background:var(--card);border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--mute)}
 .empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
 </style>
@@ -153,12 +181,14 @@ main{padding-block:22px 80px}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS='homechecks.v1';
-const COLS=['ID','Type','Property','Room','Item','Category','Check every (days)','Last checked','Next due','Status','Notes','Updated'];
+const COLS=['ID','Type','Property','Room','Item','Task','Category','Check every (days)','Months','Last checked','Next due','Status','Assigned to','Notes','Updated'];
 const UNITS=[[1,'day'],[7,'week'],[30,'month'],[365,'year']];
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const split=d=>{d=+d||90;for(const [u,l] of [...UNITS].reverse())if(d%u===0)return{n:d/u,u,l};return{n:d,u:1,l:'day'}};
-const every=d=>{if(!+d)return'No schedule';const {n,l}=split(d);return n===1?({day:'Daily',week:'Weekly',month:'Monthly',year:'Yearly'})[l]:`Every ${n} ${l}s`};
+const monList=m=>(m||[]).map(x=>MON[x-1]).join(', ');
+const every=t=>{if(t.months?.length)return 'In '+monList(t.months);const d=+t.freq;if(!d)return'No schedule';const {n,l}=split(d);return n===1?({day:'Daily',week:'Weekly',month:'Monthly',year:'Yearly'})[l]:`Every ${n} ${l}s`};
 const CATS=['Appliance','Plumbing','Ventilation','HVAC','Electrical','Safety','Roof & exterior','Water heater','Other'];
-const DEF_PATH='~/Library/Mobile Documents/com~apple~CloudDocs/Family/home-checks.csv';
+const TASKS=['Inspect','Clean','Replace filter','Check batteries','Test','Flush','Service','Change settings for the season'];
 
 /* ---------- dates ---------- */
 const pad=n=>String(n).padStart(2,'0');
@@ -168,17 +198,20 @@ const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const nice=d=>d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:d.getFullYear()===new Date().getFullYear()?undefined:'numeric'});
 const normDate=s=>{s=String(s||'').trim();if(!s)return'';const p=pdate(s);if(p)return dkey(p);const m=/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(s);if(m){const y=+m[3]<100?2000+ +m[3]:+m[3];return dkey(new Date(y,m[1]-1,+m[2]))}const t=new Date(s);return isNaN(t)?'':dkey(t)};
+const parseMonths=s=>[...new Set(String(s||'').split(/[\s,;/]+/).map(w=>{w=w.trim().toLowerCase();if(!w)return 0;const n=parseInt(w);if(n>=1&&n<=12)return n;const i=MON.findIndex(m=>w.startsWith(m.toLowerCase()));return i+1}).filter(Boolean))].sort((a,b)=>a-b);
 
-/* ---------- status ---------- */
-function stat(r){
-  const f=+r.freq||0,last=pdate(r.last);
-  if(!last)return{k:'red',txt:'Never checked',days:-1e9,due:null};
-  if(!f)return{k:'grn',txt:'No schedule set',days:1e9,due:null};
-  const due=addDays(last,f),days=Math.round((due-today())/864e5),win=Math.min(30,Math.max(1,Math.round(f*.15)));
+/* ---------- status (per task) ---------- */
+function monthDue(after,months){for(let k=1;k<=24;k++){const d=new Date(after.getFullYear(),after.getMonth()+k,1);if(months.includes(d.getMonth()+1))return d}return null}
+function stat(t){
+  const last=pdate(t.last),T=today();let due,win;
+  if(t.months?.length){due=monthDue(last||new Date(T.getFullYear(),T.getMonth()-1,1),t.months);win=14}
+  else{const f=+t.freq||0;if(!last)return{k:'red',txt:'Never done',days:-1e9,due:null};if(!f)return{k:'grn',txt:'No schedule set',days:1e9,due:null};due=addDays(last,f);win=Math.min(30,Math.max(1,Math.round(f*.15)))}
+  if(!due)return{k:'grn',txt:'No schedule set',days:1e9,due:null};
+  const days=Math.round((due-T)/864e5);
   if(days<0)return{k:'red',txt:`Overdue by ${-days} day${days===-1?'':'s'}`,days,due};
   if(days===0)return{k:'red',txt:'Due today',days,due};
   if(days<=win)return{k:'org',txt:`Due in ${days} day${days===1?'':'s'}`,days,due};
-  return{k:'grn',txt:`Next check ${nice(due)}`,days,due};
+  return{k:'grn',txt:`Next ${nice(due)}`,days,due};
 }
 const SNAME={red:'Check now',org:'Soon',grn:'Good'};
 const RANK={red:0,org:1,grn:2};
@@ -197,64 +230,93 @@ function parseCSV(t){
 const cell=v=>{v=String(v??'');return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return 'h'+(h>>>0).toString(36)}
 const uid=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const blank=o=>({id:uid(),type:'',property:'',room:'',item:'',task:'',category:'',freq:'',months:[],last:'',who:'',notes:'',updated:'',...o});
+/* Files from before tasks existed kept the schedule on the item: split it into an item plus an "Inspect" task. */
+function migrate(rs){const out=[];for(const r of rs){r.months=Array.isArray(r.months)?r.months:parseMonths(r.months);r.task=r.task||'';r.who=r.who||'';
+    if(r.type==='item'&&(r.freq||r.last||r.months.length)){out.push({...r,freq:'',last:'',months:[]});
+      if(!rs.some(x=>x.id===r.id+'-t'))out.push(blank({id:r.id+'-t',type:'task',property:r.property,room:r.room,item:r.item,task:'Inspect',freq:r.freq,months:r.months,last:r.last,who:r.who,updated:r.updated}))}
+    else out.push(r)}
+  return out}
 function rowsFromCSV(text){
   const g=parseCSV(text);if(!g.length)return[];
   const H=g[0].map(h=>h.trim().toLowerCase());
   const ix=n=>H.findIndex(h=>h===n||h.startsWith(n));
-  const I={id:ix('id'),type:ix('type'),p:ix('property'),r:ix('room'),i:ix('item'),c:ix('category'),f:ix('check every'),l:ix('last checked'),n:ix('notes'),u:ix('updated')};
+  const I={id:ix('id'),type:ix('type'),p:ix('property'),r:ix('room'),i:ix('item'),t:ix('task'),c:ix('category'),f:ix('check every'),m:ix('months'),l:ix('last'),w:ix('assigned'),n:ix('notes'),u:ix('updated')};
   if(I.p<0)throw new Error('This CSV has no "Property" column, so it is not a Home Checks file.');
-  return g.slice(1).map(a=>{const v=k=>I[k]>=0?String(a[I[k]]??'').trim():'';
-    const r={property:v('p'),room:v('r'),item:v('i'),category:v('c'),freq:parseInt(v('f'))||'',last:normDate(v('l')),notes:I.n>=0?String(a[I.n]??''):'',updated:v('u')};
-    const t=v('type').toLowerCase();r.type=t.startsWith('prop')?'property':t.startsWith('room')?'room':t.startsWith('item')?'item':(r.item?'item':r.room?'room':'property');
-    if(r.type==='property'){r.room='';r.item=''}if(r.type==='room')r.item='';
-    r.id=v('id')||hash([r.type,r.property,r.room,r.item].join('|').toLowerCase());
-    return r}).filter(r=>r.property);
+  return migrate(g.slice(1).map(a=>{const v=k=>I[k]>=0?String(a[I[k]]??'').trim():'';
+    const r=blank({property:v('p'),room:v('r'),item:v('i'),task:v('t'),category:v('c'),freq:parseInt(v('f'))||'',months:parseMonths(v('m')),last:normDate(v('l')),who:v('w'),notes:I.n>=0?String(a[I.n]??''):'',updated:v('u')});
+    const t=v('type').toLowerCase();
+    r.type=t.startsWith('cont')?'contact':t.startsWith('prop')?'property':t.startsWith('room')?'room':t.startsWith('task')?'task':t.startsWith('item')?'item':(r.task?'task':r.item?'item':r.room?'room':r.property?'property':r.who?'contact':'');
+    if(r.type==='property'){r.room='';r.item='';r.task=''}if(r.type==='room'){r.item='';r.task=''}if(r.type==='item')r.task='';
+    if(r.type==='contact'){r.property='';r.room='';r.item='';r.task=''}
+    r.id=v('id')||hash([r.type,r.property,r.room,r.item,r.task,r.type==='contact'?r.who:''].join('|').toLowerCase());
+    return r}).filter(r=>r.type==='contact'?r.who:r.type&&r.property&&(r.type!=='task'||r.item)));
 }
 function toCSV(rows){
-  const ord={property:0,room:1,item:2};
-  const s=[...rows].sort((a,b)=>a.property.localeCompare(b.property)||ord[a.type]-ord[b.type]||a.room.localeCompare(b.room)||a.item.localeCompare(b.item));
-  return [COLS,...s.map(r=>{const st=r.type==='item'?stat(r):null;
-    return[r.id,r.type[0].toUpperCase()+r.type.slice(1),r.property,r.room,r.item,r.category||'',r.type==='item'?(r.freq||''):'',r.type==='item'?r.last:'',st&&st.due?dkey(st.due):'',st?SNAME[st.k]:'',r.notes||'',r.updated||'']})].map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n';
+  const ord={property:0,room:1,item:2,task:3,contact:4};
+  const s=[...rows].sort((a,b)=>ord[a.type]===4||ord[b.type]===4?ord[a.type]-ord[b.type]||a.who.localeCompare(b.who):a.property.localeCompare(b.property)||a.room.localeCompare(b.room)||a.item.localeCompare(b.item)||ord[a.type]-ord[b.type]||a.task.localeCompare(b.task));
+  return [COLS,...s.map(r=>{const T=r.type==='task',st=T?stat(r):null;
+    return[r.id,r.type[0].toUpperCase()+r.type.slice(1),r.property,r.room,r.item,r.task,r.category||'',T&&!r.months.length?(r.freq||''):'',T?r.months.map(m=>MON[m-1]).join(' '):'',T?r.last:'',st&&st.due?dkey(st.due):'',st?SNAME[st.k]:'',r.who||'',r.notes||'',r.updated||'']})].map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n';
 }
 
 /* ---------- state ---------- */
-let rows=[],view={p:null,r:null},fileName='',dirty=false,sample=false,undoSnap=null,deleted=new Set(),baseIds=new Set(),q='';
-let fh=null,linkOK=false,lastMod=0,saveT=0,busy=false;
-const store=()=>{try{localStorage.setItem(LS,JSON.stringify({rows,fileName,sample}))}catch(e){}};
-function sampleRows(){const T=today(),ago=n=>dkey(addDays(T,-n)),R=[],P='Maple Street house',C='Lake cabin';
-  const it=(p,r,i,c,f,l,n='')=>R.push({id:uid(),type:'item',property:p,room:r,item:i,category:c,freq:f,last:l===null?'':ago(l),notes:n,updated:''});
-  R.push({id:uid(),type:'property',property:P,room:'',item:'',notes:'Main home',updated:''},{id:uid(),type:'property',property:C,room:'',item:'',notes:'Weekend place',updated:''});
-  it(P,'Kitchen','Refrigerator coils','Appliance',180,200,'Vacuum the coils behind the bottom grille.');it(P,'Kitchen','Dishwasher filter','Appliance',30,27);it(P,'Kitchen','Range hood filter','Ventilation',90,20);
-  it(P,'Hall bathroom','Toilet flapper & fill valve','Plumbing',180,40);it(P,'Hall bathroom','Sink drain','Plumbing',90,84,'Slow drain last time — used baking soda.');it(P,'Hall bathroom','Exhaust fan','Ventilation',180,60);
-  it(P,'Utility room','Water heater flush','Water heater',365,null);it(P,'Utility room','Furnace filter','HVAC',90,60,'16x25x1 MERV 8');it(P,'Utility room','Smoke & CO detectors','Safety',30,10);
-  it(C,'Living room','Chimney & fireplace','Safety',365,300);it(C,'Bathroom','Toilet','Plumbing',180,190);it(C,'Bathroom','Water shut-off valve','Plumbing',365,100);
+let rows=[],view={p:null,r:null},fileName='',dirty=false,sample=false,undoSnap=null,deleted=new Set(),baseIds=new Set(),q='',fw='';
+const store=()=>{try{localStorage.setItem(LS,JSON.stringify({rows,fileName,sample,...storeExtra()}))}catch(e){}};
+function sampleRows(){const T=today(),ago=n=>n===null?'':dkey(addDays(T,-n)),R=[],P='Maple Street house',C='Lake cabin';
+  const pl=(p,n)=>R.push(blank({type:'property',property:p,notes:n}));
+  const it=(p,r,i,c,n='')=>R.push(blank({type:'item',property:p,room:r,item:i,category:c,notes:n}));
+  const tk=(p,r,i,t,f,l,w='',o={})=>R.push(blank({type:'task',property:p,room:r,item:i,task:t,freq:f,last:ago(l),who:w,...o}));
+  pl(P,'Main home');pl(C,'Weekend place');
+  R.push(blank({type:'contact',who:'Bay Area Heating & Air',notes:'Annual furnace service'}),blank({type:'contact',who:'Dad'}),blank({type:'contact',who:'Luke'}));
+  it(P,'Kitchen','Refrigerator','Appliance');tk(P,'Kitchen','Refrigerator','Vacuum coils',180,200,'Luke');tk(P,'Kitchen','Refrigerator','Replace water filter',180,150,'Luke');
+  it(P,'Kitchen','Dishwasher','Appliance');tk(P,'Kitchen','Dishwasher','Clean filter',30,27);
+  it(P,'Hallway','Thermostat','HVAC','Honeywell T6, takes 2 AA');tk(P,'Hallway','Thermostat','Check batteries',180,90,'Dad');tk(P,'Hallway','Thermostat','Change run times for the season','',70,'Dad',{months:[3,6,9,12],notes:'Summer: cooling only. Winter: heat 6am–10pm.'});
+  it(P,'Hall bathroom','Toilet','Plumbing');tk(P,'Hall bathroom','Toilet','Check flapper & fill valve',180,40);
+  it(P,'Hall bathroom','Exhaust fan','Ventilation');tk(P,'Hall bathroom','Exhaust fan','Clean grille',180,60);
+  it(P,'Utility room','Furnace','HVAC','16x25x1 MERV 8 filter');tk(P,'Utility room','Furnace','Replace filter',90,60,'Dad');tk(P,'Utility room','Furnace','Professional service',365,null,'Bay Area Heating & Air');
+  it(P,'Utility room','Water heater','Water heater');tk(P,'Utility room','Water heater','Flush tank',365,null);
+  it(P,'Utility room','Smoke & CO detectors','Safety');tk(P,'Utility room','Smoke & CO detectors','Test alarms',30,10,'Luke');
+  it(C,'Living room','Fireplace','Safety');tk(C,'Living room','Fireplace','Chimney sweep',365,300);
+  it(C,'Bathroom','Toilet','Plumbing');tk(C,'Bathroom','Toilet','Check flapper & fill valve',180,190);
   return R}
 
 /* tree with implied parents */
 function tree(){
   const byP=new Map();
-  const P=n=>{let p=byP.get(n);if(!p){let r=rows.find(x=>x.type==='property'&&x.property===n);if(!r){r={id:hash('property|'+n.toLowerCase()+'||'),type:'property',property:n,room:'',item:'',notes:'',updated:''};rows.push(r)}p={row:r,rooms:new Map()};byP.set(n,p)}return p};
-  const Rm=(p,n)=>{let m=p.rooms.get(n);if(!m){let r=rows.find(x=>x.type==='room'&&x.property===p.row.property&&x.room===n);if(!r){r={id:hash(('room|'+p.row.property+'|'+n+'|').toLowerCase()),type:'room',property:p.row.property,room:n,item:'',notes:'',updated:''};rows.push(r)}m={row:r,items:[]};p.rooms.set(n,m)}return m};
-  for(const r of [...rows]){const p=P(r.property);if(r.type==='room')Rm(p,r.room);if(r.type==='item')Rm(p,r.room||'General').items.push(r)}
-  const cnt=items=>{const c={red:0,org:0,grn:0};items.forEach(i=>c[stat(i).k]++);return c};
+  const add=o=>{const r=blank(o);r.id=hash([o.type,o.property,o.room,o.item].join('|').toLowerCase());rows.push(r);return r};
+  const P=n=>{let p=byP.get(n);if(!p){const r=rows.find(x=>x.type==='property'&&x.property===n)||add({type:'property',property:n});p={row:r,rooms:new Map()};byP.set(n,p)}return p};
+  const Rm=(p,n)=>{let m=p.rooms.get(n);if(!m){const r=rows.find(x=>x.type==='room'&&x.property===p.row.property&&x.room===n)||add({type:'room',property:p.row.property,room:n});m={row:r,items:new Map()};p.rooms.set(n,m)}return m};
+  const It=(m,n)=>{let i=m.items.get(n);if(!i){const r=rows.find(x=>x.type==='item'&&x.property===m.row.property&&x.room===m.row.room&&x.item===n)||add({type:'item',property:m.row.property,room:m.row.room,item:n});i={row:r,tasks:[]};m.items.set(n,i)}return i};
+  for(const r of [...rows]){if(r.type==='contact'||!r.property)continue;const p=P(r.property);if(r.type==='property')continue;const m=Rm(p,r.room||'General');if(r.type==='room')continue;const i=It(m,r.item);if(r.type==='task')i.tasks.push(r)}
+  const cnt=ts=>{const c={red:0,org:0,grn:0};ts.forEach(t=>c[stat(t).k]++);return c};
   const sortC=(a,b)=>b.c.red-a.c.red||b.c.org-a.c.org||a.name.localeCompare(b.name);
-  return [...byP.values()].map(p=>{const rooms=[...p.rooms.values()].map(m=>({row:m.row,name:m.row.room,items:m.items.sort((a,b)=>RANK[stat(a).k]-RANK[stat(b).k]||stat(a).days-stat(b).days||a.item.localeCompare(b.item)),c:cnt(m.items)})).sort(sortC);
-    return{row:p.row,name:p.row.property,rooms,items:rooms.flatMap(r=>r.items),c:cnt(rooms.flatMap(r=>r.items))}}).sort(sortC);
+  const byStat=(a,b)=>RANK[stat(a).k]-RANK[stat(b).k]||stat(a).days-stat(b).days||a.task.localeCompare(b.task);
+  return [...byP.values()].map(p=>{
+    const rooms=[...p.rooms.values()].map(m=>{const items=[...m.items.values()].map(i=>({row:i.row,name:i.row.item,tasks:i.tasks.sort(byStat),c:cnt(i.tasks)})).sort(sortC);
+      const tasks=items.flatMap(i=>i.tasks);return{row:m.row,name:m.row.room,items,tasks,c:cnt(tasks)}}).sort(sortC);
+    const tasks=rooms.flatMap(r=>r.tasks);return{row:p.row,name:p.row.property,rooms,items:rooms.flatMap(r=>r.items),tasks,c:cnt(tasks)}}).sort(sortC);
 }
+const people=()=>{const m=new Map();rows.forEach(r=>{if(r.type==='contact'&&r.who&&!m.has(r.who))m.set(r.who,{row:r,n:0})});
+  rows.forEach(r=>{if(r.type==='task'&&r.who){if(!m.has(r.who))m.set(r.who,{row:null,n:0});m.get(r.who).n++}});
+  return [...m.entries()].map(([name,v])=>({name,...v})).sort((a,b)=>a.name.localeCompare(b.name))};
 
 /* ---------- render ---------- */
 const chips=c=>`<div class="chips">${c.red?`<span class="chip" style="--c:var(--red);--b:var(--redbg)">${c.red} check now</span>`:''}${c.org?`<span class="chip" style="--c:var(--org);--b:var(--orgbg)">${c.org} soon</span>`:''}<span class="chip" style="--c:var(--grn);--b:var(--grnbg)">${c.grn} good</span></div>`;
-const worst=c=>c.red?'var(--red)':c.org?'var(--org)':'var(--grn)';
+const worst=c=>c.red?'var(--red)':c.org?'var(--org)':c.grn?'var(--grn)':'var(--line)';
 const tally=c=>[['red','Check now'],['org','Soon'],['grn','Good']].map(([k,l])=>`<div class="t" style="--c:var(--${k})"><b>${c[k]}</b><span class="lab">${l}</span></div>`).join('');
-function itemCard(i,where){const s=stat(i);
-  return `<div class="card" tabindex="0" role="button" data-edit="${esc(i.id)}" style="--c:var(--${s.k})">
-  <h3>${esc(i.item)}</h3>${where?`<div class="meta">${esc(where)}</div>`:''}
-  <div class="due">${esc(s.txt)}</div>
-  <div class="meta">${i.category?esc(i.category)+' · ':''}${every(i.freq)}${i.last?' · last checked '+esc(nice(pdate(i.last))):''}</div>
-  ${i.notes?`<div class="note">${esc(i.notes)}</div>`:''}
-  <div class="row"><button type="button" data-check="${esc(i.id)}">Checked today</button><button type="button" class="del ghost" data-del="${esc(i.id)}">Remove</button></div></div>`}
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+function taskRow(t,where){const s=stat(t);
+  return `<li class="task" tabindex="0" role="button" data-edit="${esc(t.id)}" style="--c:var(--${s.k})"><i class="pip" aria-hidden="true"></i>
+  <div class="tmain"><b>${esc(t.task)}</b>${where?`<span class="meta">${esc(where)}</span>`:''}<span><span class="due">${esc(s.txt)}</span> <span class="meta">· ${esc(every(t))}${t.last?' · done '+esc(nice(pdate(t.last))):''}</span></span>${t.who?`<span class="who">${esc(t.who)}</span>`:''}</div>
+  <button type="button" class="done" data-check="${esc(t.id)}">Done</button></li>`}
+function itemCard(i){return `<div class="card item" style="--c:${worst(i.c)}">
+  <div class="ihead"><div><h3>${esc(i.name)}</h3>${i.row.category?`<div class="meta">${esc(i.row.category)}</div>`:''}</div>
+  <div class="row"><button type="button" class="lnk" data-edit="${esc(i.row.id)}">Edit</button><button type="button" class="del ghost lnk" data-del="${esc(i.row.id)}">Remove</button></div></div>
+  ${i.row.notes?`<div class="note">${esc(i.row.notes)}</div>`:''}
+  ${i.tasks.length?`<ul class="tasks">${i.tasks.map(t=>taskRow(t)).join('')}</ul>`:'<p class="meta">No tasks yet.</p>'}
+  <button type="button" class="addt" data-addtask="${esc(i.row.id)}">+ Add task</button></div>`}
 function groupCard(g,kind){return `<div class="card" tabindex="0" role="button" data-go="${esc(g.row.id)}" data-kind="${kind}" style="--c:${worst(g.c)}">
-  <h3>${esc(g.name)}</h3><div class="meta">${kind==='p'?`${g.rooms.length} room${g.rooms.length===1?'':'s'} · `:''}${g.items.length} item${g.items.length===1?'':'s'}</div>${chips(g.c)}${g.row.notes?`<div class="note">${esc(g.row.notes)}</div>`:''}</div>`}
+  <h3>${esc(g.name)}</h3><div class="meta">${kind==='p'?plural(g.rooms.length,'room')+' · ':''}${plural(g.items.length,'item')} · ${plural(g.tasks.length,'task')}</div>${chips(g.c)}${g.row.notes?`<div class="note">${esc(g.row.notes)}</div>`:''}</div>`}
 const emptyBox=(t,s)=>`<div class="empty"><b>${t}</b>${s}</div>`;
 
 function render(){
@@ -264,106 +326,204 @@ function render(){
   const all={red:0,org:0,grn:0};T.forEach(p=>{all.red+=p.c.red;all.org+=p.c.org;all.grn+=p.c.grn});
   let title,sub,acts,body,c;
   if(!P){title='Your properties';c=all;
-    sub=T.length?`${T.length} propert${T.length===1?'y':'ies'}, sorted so the ones that need attention come first.`:'Add a home to start tracking what needs checking.';
+    sub=T.length?`${plural(T.length,'property').replace('propertys','properties')}, sorted so the ones that need attention come first.`:'Add a home to start tracking what needs checking.';
     acts=`<button type="button" class="pri" data-add="property">Add property</button>`;
-    const flat=T.flatMap(p=>p.rooms.flatMap(r=>r.items.map(i=>({i,w:p.name+' › '+r.name}))));
+    const flat=T.flatMap(p=>p.rooms.flatMap(r=>r.items.flatMap(i=>i.tasks.map(t=>({t,w:`${p.name} › ${r.name} › ${i.name}`,ix:i.row})))));
     const ql=q.trim().toLowerCase();
-    const hits=ql?flat.filter(x=>(x.i.item+' '+x.w+' '+(x.i.category||'')+' '+(x.i.notes||'')).toLowerCase().includes(ql)):flat.filter(x=>stat(x.i).k!=='grn').sort((a,b)=>stat(a.i).days-stat(b.i).days);
+    let hits=flat.filter(x=>!fw||(fw==='-'?!x.t.who:x.t.who===fw));
+    hits=ql?hits.filter(x=>[x.t.task,x.w,x.ix.category,x.t.notes,x.ix.notes,x.t.who].join(' ').toLowerCase().includes(ql)):hits.filter(x=>fw||stat(x.t).k!=='grn');
+    hits.sort((a,b)=>RANK[stat(a.t).k]-RANK[stat(b.t).k]||stat(a.t).days-stat(b.t).days);
+    const ppl=people();
     body=(T.length?`<div class="stack">${T.map(p=>groupCard(p,'p')).join('')}</div>`:emptyBox('No properties yet','Use “Add property” to create your first home.'))+
-      (flat.length?`<h3 class="sec">${ql?'Search results':'Needs attention everywhere'}</h3><input class="search" id="q" type="search" placeholder="Search items, rooms, notes…" value="${esc(q)}" aria-label="Search items">
-      ${hits.length?`<div class="stack">${hits.map(x=>itemCard(x.i,x.w)).join('')}</div>`:emptyBox(ql?'No matches':'All clear',ql?'Try another word.':'Nothing is overdue or due soon.')}`:'');
-  }else if(!R){title=P.name;c=P.c;sub=P.row.notes?esc(P.row.notes):'Rooms with overdue items rise to the top.';
+      (flat.length?`<h3 class="sec">${ql?'Search results':fw?'Tasks for '+esc(fw==='-'?'nobody yet':fw):'Needs attention everywhere'}</h3>
+      <div class="filters"><input class="search" id="q" type="search" placeholder="Search tasks, items, rooms, notes…" value="${esc(q)}" aria-label="Search tasks">
+      <select id="fw" aria-label="Assigned to"><option value="">Everyone</option>${ppl.map(p=>`<option value="${esc(p.name)}"${fw===p.name?' selected':''}>${esc(p.name)}</option>`).join('')}<option value="-"${fw==='-'?' selected':''}>Unassigned</option></select></div>
+      ${hits.length?`<ul class="tasks list">${hits.map(x=>taskRow(x.t,x.w)).join('')}</ul>`:emptyBox(ql||fw?'Nothing matches':'All clear',ql||fw?'Try another word or person.':'Nothing is overdue or due soon.')}`:'');
+  }else if(!R){title=P.name;c=P.c;sub=P.row.notes?esc(P.row.notes):'Rooms with overdue tasks rise to the top.';
     cr.push(`<b>${esc(P.name)}</b>`);
-    acts=`<button type="button" data-edit="${esc(P.row.id)}">Edit property</button><button type="button" class="del" data-del="${esc(P.row.id)}">Delete property</button><button type="button" class="pri" data-add="room">Add room</button>`;
+    acts=`<button type="button" data-edit="${esc(P.row.id)}">Edit</button><button type="button" data-dup="${esc(P.row.id)}">Duplicate</button><button type="button" class="del" data-del="${esc(P.row.id)}">Delete property</button><button type="button" class="pri" data-add="room">Add room</button>`;
     body=P.rooms.length?`<div class="stack">${P.rooms.map(r=>groupCard(r,'r')).join('')}</div>`:emptyBox('No rooms yet','Add rooms like Kitchen, Bathroom or Garage.');
-  }else{title=R.name;c=R.c;sub=R.row.notes?esc(R.row.notes):'Tap a card to edit its schedule or notes.';
+  }else{title=R.name;c=R.c;sub=R.row.notes?esc(R.row.notes):'Tap a task to edit it, or Done to mark it done today.';
     cr.push(`<button type="button" data-nav="${esc(P.row.id)}">${esc(P.name)}</button>`,`<b>${esc(R.name)}</b>`);
-    acts=`<button type="button" data-edit="${esc(R.row.id)}">Edit room</button><button type="button" class="del" data-del="${esc(R.row.id)}">Delete room</button><button type="button" class="pri" data-add="item">Add item</button>`;
-    body=R.items.length?`<div class="stack">${R.items.map(i=>itemCard(i)).join('')}</div>`:emptyBox('Nothing tracked here yet','Add appliances and utilities, such as a toilet, sink or vent fan.');
+    acts=`<button type="button" data-edit="${esc(R.row.id)}">Edit</button><button type="button" data-dup="${esc(R.row.id)}">Duplicate</button><button type="button" class="del" data-del="${esc(R.row.id)}">Delete room</button><button type="button" ${R.items.length?'':'class="pri" '}data-add="item">Add item</button>${R.items.length?'<button type="button" class="pri" data-addtask="">Add task</button>':''}`;
+    body=R.items.length?`<div class="stack">${R.items.map(itemCard).join('')}</div>`:emptyBox('Nothing tracked here yet','Add appliances and utilities, such as a thermostat, toilet or vent fan. You can copy one you already set up elsewhere.');
   }
   $('#crumbs').innerHTML=cr.join('<span aria-hidden="true">›</span>');$('#title').textContent=title;$('#sub').innerHTML=sub;$('#headActs').innerHTML=acts;
   $('#tally').innerHTML=tally(c);$('#body').innerHTML=body;$('#sampleNote').hidden=!sample;
-  $('#fileName').textContent=(linkOK?fh.name+' (linked)':fh?fh.name+' (reconnect in More)':fileName||'No file open')+(dirty?' · unsaved changes':'');
-  $('#dot').classList.toggle('dirty',dirty);
+  $('#fileName').textContent=fileLabel()+(dirty?' · unsaved changes':'');
+  $('#dot').classList.toggle('dirty',dirty);renderPeople();
 }
+function renderPeople(){const box=$('#ppl');if(!box)return;const ppl=people();
+  box.innerHTML=(ppl.length?`<ul class="plist">${ppl.map(p=>`<li><button type="button" class="lnk" data-person="${esc(p.name)}">${esc(p.name)}</button><span class="meta">${plural(p.n,'task')}${p.row?.notes?' · '+esc(p.row.notes):''}</span></li>`).join('')}</ul>`:'<p class="hint">Nobody yet.</p>')+'<div class="row"><button type="button" data-person="">Add person or company</button></div>'}
 
 /* ---------- mutations ---------- */
 function snap(){undoSnap=JSON.stringify(rows)}
-function changed(msg){dirty=true;sample=false;store();render();if(msg)toast(msg,true);if(linkOK){clearTimeout(saveT);saveT=setTimeout(linkSave,700)}}
+function changed(msg){dirty=true;sample=false;store();render();if(msg)toast(msg,true);autoSave()}
 let tt=0;function toast(m,undo){$('#toastMsg').textContent=m;$('#toastUndo').style.display=undo&&undoSnap?'':'none';$('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),5000)}
 $('#toastUndo').onclick=()=>{if(!undoSnap)return;rows=JSON.parse(undoSnap);undoSnap=null;$('#toast').classList.remove('on');changed()};
 const stamp=r=>{r.updated=new Date().toISOString()};
-function markChecked(id){const r=rows.find(x=>x.id===id);if(!r)return;snap();r.last=dkey(today());stamp(r);changed(`${r.item} marked checked today`)}
+function markDone(id){const r=rows.find(x=>x.id===id);if(!r)return;snap();r.last=dkey(today());stamp(r);changed(`${r.item}: ${r.task} done today`)}
 
 /* ---------- delete ---------- */
-const nameOf=r=>r.type==='property'?r.property:r.type==='room'?r.room:r.item;
-const kidsOf=r=>r.type==='property'?rows.filter(x=>x.property===r.property&&x!==r):r.type==='room'?rows.filter(x=>x.type==='item'&&x.property===r.property&&x.room===r.room):[];
-function delAsk(r){const k=kidsOf(r),nr=k.filter(x=>x.type==='room').length,ni=k.filter(x=>x.type==='item').length;
-  const parts=[nr&&`${nr} room${nr===1?'':'s'}`,ni&&`${ni} item${ni===1?'':'s'}`].filter(Boolean);
-  return parts.length?`Delete with ${parts.join(' and ')}?`:'Press again to delete'}
+const nameOf=r=>r.type==='property'?r.property:r.type==='room'?r.room:r.type==='item'?r.item:r.type==='task'?r.task:r.who;
+const inItem=(x,r)=>x.property===r.property&&x.room===r.room&&x.item===r.item;
+const kidsOf=r=>r.type==='property'?rows.filter(x=>x.type!=='contact'&&x.property===r.property&&x!==r):r.type==='room'?rows.filter(x=>(x.type==='item'||x.type==='task')&&x.property===r.property&&x.room===r.room):r.type==='item'?rows.filter(x=>x.type==='task'&&inItem(x,r)):[];
+function delAsk(r){const k=kidsOf(r),parts=['room','item','task'].map(t=>{const n=k.filter(x=>x.type===t).length;return n&&plural(n,t)}).filter(Boolean);
+  return parts.length?`Delete with ${parts.join(', ')}?`:'Press again to delete'}
 function removeRow(r){snap();const gone=[r,...kidsOf(r)];gone.forEach(x=>deleted.add(x.id));rows=rows.filter(x=>!gone.includes(x));
   if(r.type==='property')view={p:null,r:null};if(r.type==='room')view.r=null;changed(`Deleted ${nameOf(r)}`)}
 
-/* ---------- editor ---------- */
+/* ---------- sheets ---------- */
 let delArm=false;
-function openEditor(kind,id){
-  const r=id?rows.find(x=>x.id===id):null;kind=r?r.type:kind;delArm=false;
-  const P=rows.find(x=>x.id===view.p),Rm=rows.find(x=>x.id===view.r);
-  const name=r?(kind==='property'?r.property:kind==='room'?r.room:r.item):'';
-  const sp=split(r?.freq);
-  const label={property:'property',room:'room',item:'item'}[kind];
-  $('#sheet').innerHTML=`<h3>${r?'Edit':'Add'} ${label}</h3>
-  <div class="f"><label class="lab" for="eName">${kind==='item'?'Appliance or utility':kind==='room'?'Room name':'Property name'}</label><input id="eName" required value="${esc(name)}" placeholder="${kind==='item'?'e.g. Bathroom vent fan':kind==='room'?'e.g. Kitchen':'e.g. Our house'}"></div>
-  ${kind==='item'?`<div class="f"><label class="lab" for="eCat">Category</label><input id="eCat" list="cats" value="${esc(r?.category||'')}" placeholder="e.g. Plumbing"><datalist id="cats">${CATS.map(c=>`<option value="${c}">`).join('')}</datalist></div>
-   <div class="two"><div class="f"><label class="lab" for="eN">Check every</label><div class="every"><input id="eN" type="number" min="1" max="999" inputmode="numeric" value="${sp.n}"><select id="eU" aria-label="Time unit">${UNITS.map(([u,l])=>`<option value="${u}"${u===sp.u?' selected':''}>${l}${sp.n===1?'':'s'}</option>`).join('')}</select></div></div>
-   <div class="f"><label class="lab" for="eLast">Last checked</label><div class="every"><input id="eLast" type="date" value="${esc(r?.last||'')}"><button type="button" id="eToday" class="tiny">Today</button></div><span class="hint">Leave blank if it has never been checked.</span></div></div>`:''}
-  <div class="f"><label class="lab" for="eNotes">Notes</label><textarea id="eNotes" placeholder="${kind==='item'?'Filter size, model number, what you found…':'Address, access notes…'}">${esc(r?.notes||'')}</textarea></div>
-  <div class="err" id="eErr"></div>
-  <div class="row"><div class="row" style="margin:0">${r?`<button type="button" class="del" id="eDel">Delete</button>`:''}</div><div class="row" style="margin:0"><button type="button" id="eCancel">Cancel</button><button class="pri" type="submit">Save</button></div></div>`;
-  $('#veil').classList.add('on');setTimeout(()=>$('#eName').focus(),30);
-  if(kind==='item'){$('#eN').oninput=e=>{const one=+e.target.value===1;[...$('#eU').options].forEach((o,k)=>o.textContent=UNITS[k][1]+(one?'':'s'))};
-    $('#eToday').onclick=()=>{$('#eLast').value=dkey(today())}}
-  $('#eCancel').onclick=closeEditor;
-  if(r)$('#eDel').onclick=()=>{if(!delArm){delArm=true;$('#eDel').textContent=delAsk(r);return}closeEditor();removeRow(r)};
-  $('#sheet').onsubmit=e=>{e.preventDefault();
-    const nm=$('#eName').value.trim(),err=$('#eErr');if(!nm){err.textContent='Give it a name.';return}
-    if(/[\r\n]/.test(nm)){err.textContent='Names must be one line.';return}
-    const pName=r?r.property:P?.property,rName=r?r.room:Rm?.room;
-    const clash=kind==='property'?rows.some(x=>x.type==='property'&&x.property.toLowerCase()===nm.toLowerCase()&&x!==r):kind==='room'?rows.some(x=>x.type==='room'&&x.property===pName&&x.room.toLowerCase()===nm.toLowerCase()&&x!==r):false;
-    if(clash){err.textContent=`There is already a ${label} with that name.`;return}
-    let days=0;if(kind==='item'){const n=parseInt($('#eN').value);days=n*+$('#eU').value;if(!(n>=1&&days<=3650)){err.textContent='Pick an interval between 1 day and 10 years.';return}}
+const dlist=(id,opts)=>`<datalist id="${id}">${[...new Set(opts)].filter(Boolean).map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`;
+function sheet(html,focus){delArm=false;$('#sheet').innerHTML=html;$('#veil').classList.add('on');setTimeout(()=>$(focus||'#sheet input')?.focus(),30);const c=$('#eCancel');if(c)c.onclick=closeEditor}
+const foot=(del)=>`<div class="err" id="eErr"></div><div class="row"><div class="row" style="margin:0">${del?`<button type="button" class="del" id="eDel">Delete</button>`:''}</div><div class="row" style="margin:0"><button type="button" id="eCancel">Cancel</button><button class="pri" type="submit">Save</button></div></div>`;
+function wireDel(r){const b=$('#eDel');if(b)b.onclick=()=>{if(!delArm){delArm=true;b.textContent=r.type==='contact'?unassignAsk(r):delAsk(r);b.classList.add('armed');return}closeEditor();r.type==='contact'?removeContact(r.who):removeRow(r)}}
+const fail=m=>{$('#eErr').textContent=m;return false};
+const oneLine=nm=>!nm?fail('Give it a name.'):/[\r\n]/.test(nm)?fail('Names must be one line.'):true;
+
+/* property / room */
+function editPlace(kind,id){
+  const r=id?rows.find(x=>x.id===id):null;kind=r?r.type:kind;const P=rows.find(x=>x.id===view.p);
+  sheet(`<h3>${r?'Edit':'Add'} ${kind}</h3>
+  <div class="f"><label class="lab" for="eName">${kind==='room'?'Room name':'Property name'}</label><input id="eName" value="${esc(r?nameOf(r):'')}" placeholder="${kind==='room'?'e.g. Kitchen':'e.g. Our house'}"></div>
+  <div class="f"><label class="lab" for="eNotes">Notes</label><textarea id="eNotes" placeholder="Address, access notes…">${esc(r?.notes||'')}</textarea></div>${foot(!!r)}`);
+  if(r)wireDel(r);
+  $('#sheet').onsubmit=e=>{e.preventDefault();const nm=$('#eName').value.trim();if(!oneLine(nm))return;
+    const pName=r?r.property:P?.property;
+    const clash=kind==='property'?rows.some(x=>x.type==='property'&&x.property.toLowerCase()===nm.toLowerCase()&&x!==r):rows.some(x=>x.type==='room'&&x.property===pName&&x.room.toLowerCase()===nm.toLowerCase()&&x!==r);
+    if(clash)return fail(`There is already a ${kind} with that name.`);
     snap();const notes=$('#eNotes').value;
-    if(r){
-      if(kind==='property'&&nm!==r.property){const old=r.property;rows.forEach(x=>{if(x.property===old){x.property=nm;stamp(x)}})}
-      if(kind==='room'&&nm!==r.room){const old=r.room;rows.forEach(x=>{if(x.property===r.property&&x.room===old){x.room=nm;stamp(x)}})}
-      if(kind==='item'){r.item=nm;r.category=$('#eCat').value.trim();r.freq=days;r.last=$('#eLast').value}
-      r.notes=notes;stamp(r);
-    }else{
-      const n={id:uid(),type:kind,property:kind==='property'?nm:pName,room:kind==='room'?nm:kind==='item'?rName:'',item:kind==='item'?nm:'',category:kind==='item'?$('#eCat').value.trim():'',freq:kind==='item'?days:'',last:kind==='item'?$('#eLast').value:'',notes,updated:''};
-      stamp(n);rows.push(n);if(kind==='property')view={p:n.id,r:null};if(kind==='room')view.r=n.id;
-    }
+    if(r){if(kind==='property'&&nm!==r.property){const old=r.property;rows.forEach(x=>{if(x.type!=='contact'&&x.property===old){x.property=nm;stamp(x)}})}
+      if(kind==='room'&&nm!==r.room){const old=r.room;rows.forEach(x=>{if(x.property===r.property&&x.room===old&&x.type!=='property'){x.room=nm;stamp(x)}})}
+      r.notes=notes;stamp(r)}
+    else{const n=blank({type:kind,property:kind==='property'?nm:pName,room:kind==='room'?nm:'',notes});stamp(n);rows.push(n);if(kind==='property')view={p:n.id,r:null};else view.r=n.id}
     closeEditor();changed(r?'Saved':`Added ${nm}`)};
 }
+
+/* item: new items can copy an existing item's tasks */
+function editItem(id){
+  const r=id?rows.find(x=>x.id===id):null,Rm=r||rows.find(x=>x.id===view.r);
+  const others=rows.filter(x=>x.type==='item'&&x!==r);
+  const src=others.map(x=>({x,n:rows.filter(t=>t.type==='task'&&inItem(t,x)).length})).filter(o=>o.n);
+  sheet(`<h3>${r?'Edit':'Add'} item</h3>
+  <div class="f"><label class="lab" for="eName">Appliance or utility</label><input id="eName" list="iNames" value="${esc(r?.item||'')}" placeholder="e.g. Thermostat">${dlist('iNames',others.map(x=>x.item))}</div>
+  ${r?'':`<div class="f"><label class="lab" for="eSrc">Copy tasks from</label><select id="eSrc"><option value="">Nothing: I'll add tasks myself</option>${src.map(o=>`<option value="${esc(o.x.id)}">${esc(o.x.item)} — ${esc(o.x.property)} › ${esc(o.x.room)} (${plural(o.n,'task')})</option>`).join('')}</select><span class="hint">Copies the tasks, schedules and who they're assigned to. Done dates start fresh.</span></div>`}
+  <div class="f"><label class="lab" for="eCat">Category</label><input id="eCat" list="cats" value="${esc(r?.category||'')}" placeholder="e.g. HVAC">${dlist('cats',[...CATS,...rows.map(x=>x.category)])}</div>
+  <div class="f"><label class="lab" for="eNotes">Notes</label><textarea id="eNotes" placeholder="Model number, filter size, where the manual is…">${esc(r?.notes||'')}</textarea></div>${foot(!!r)}`);
+  if(r)wireDel(r);
+  const nm=$('#eName');if(!r)nm.oninput=()=>{const v=nm.value.trim().toLowerCase(),m=src.find(o=>o.x.item.toLowerCase()===v);if(m){$('#eSrc').value=m.x.id;if(!$('#eCat').value)$('#eCat').value=m.x.category||''}};
+  $('#sheet').onsubmit=e=>{e.preventDefault();const n=nm.value.trim();if(!oneLine(n))return;
+    if(rows.some(x=>x.type==='item'&&x!==r&&x.property===Rm.property&&x.room===Rm.room&&x.item.toLowerCase()===n.toLowerCase()))return fail('This room already has an item with that name.');
+    snap();const cat=$('#eCat').value.trim(),notes=$('#eNotes').value;
+    if(r){if(n!==r.item){rows.forEach(x=>{if(x.type==='task'&&inItem(x,r)){x.item=n;stamp(x)}})}r.item=n;r.category=cat;r.notes=notes;stamp(r);closeEditor();changed('Saved');return}
+    const it=blank({type:'item',property:Rm.property,room:Rm.room,item:n,category:cat,notes});stamp(it);rows.push(it);
+    const s=rows.find(x=>x.id===$('#eSrc').value);let copied=0;
+    if(s)rows.filter(t=>t.type==='task'&&inItem(t,s)).forEach(t=>{const c=blank({...t,id:uid(),property:it.property,room:it.room,item:n,last:'',months:[...t.months]});stamp(c);rows.push(c);copied++});
+    closeEditor();changed(copied?`Added ${n} with ${plural(copied,'task')}`:`Added ${n}`);
+    if(!copied)editTask(null,it.id)};
+}
+
+/* task */
+function editTask(id,itemId){
+  const r=id?rows.find(x=>x.id===id):null;
+  const Rm=r?{property:r.property,room:r.room}:rows.find(x=>x.id===view.r)||rows.find(x=>x.id===itemId);
+  const items=rows.filter(x=>x.type==='item'&&x.property===Rm.property&&x.room===Rm.room).sort((a,b)=>a.item.localeCompare(b.item));
+  const cur=r?items.find(x=>inItem(x,r)):rows.find(x=>x.id===itemId)||items[0];
+  const mon=!!r?.months?.length,sp=split(r?.freq),months=r?.months||[];
+  sheet(`<h3>${r?'Edit':'Add'} task</h3>
+  <div class="two"><div class="f"><label class="lab" for="eItem">Item</label><select id="eItem">${items.map(x=>`<option value="${esc(x.id)}"${x===cur?' selected':''}>${esc(x.item)}</option>`).join('')}</select></div>
+  <div class="f"><label class="lab" for="eName">Task</label><input id="eName" list="tNames" value="${esc(r?.task||'')}" placeholder="e.g. Check batteries">${dlist('tNames',[...rows.filter(x=>x.type==='task').map(x=>x.task),...TASKS])}</div></div>
+  <div class="f"><span class="lab">Repeat</span><div class="seg" role="group" aria-label="Repeat"><button type="button" id="mInt" aria-pressed="${!mon}">Every…</button><button type="button" id="mMon" aria-pressed="${mon}">In certain months</button></div>
+   <div id="sInt" class="every"${mon?' hidden':''}><input id="eN" type="number" min="1" max="999" inputmode="numeric" value="${sp.n}" aria-label="How many"><select id="eU" aria-label="Time unit">${UNITS.map(([u,l])=>`<option value="${u}"${u===sp.u?' selected':''}>${l}${sp.n===1?'':'s'}</option>`).join('')}</select></div>
+   <div id="sMon"${mon?'':' hidden'}><div class="months">${MON.map((m,k)=>`<button type="button" data-m="${k+1}" aria-pressed="${months.includes(k+1)}">${m}</button>`).join('')}</div>
+   <div class="row" style="margin-top:6px"><button type="button" class="lnk" id="mSeason">Start of each season (Mar, Jun, Sep, Dec)</button></div><span class="hint">Due on the 1st of each chosen month.</span></div></div>
+  <div class="two"><div class="f"><label class="lab" for="eLast">Last done</label><div class="every"><input id="eLast" type="date" value="${esc(r?.last||'')}"><button type="button" id="eToday" class="tiny">Today</button></div><span class="hint">Leave blank if it has never been done.</span></div>
+  <div class="f"><label class="lab" for="eWho">Assigned to</label><input id="eWho" list="pNames" value="${esc(r?.who||'')}" placeholder="Pick or type a name">${dlist('pNames',people().map(p=>p.name))}<span class="hint">A person or a company. New names are added to your list.</span></div></div>
+  <div class="f"><label class="lab" for="eNotes">Notes</label><textarea id="eNotes" placeholder="Settings, parts, what you found…">${esc(r?.notes||'')}</textarea></div>${foot(!!r)}`,'#eName');
+  if(r)wireDel(r);
+  const setMode=m=>{$('#mInt').setAttribute('aria-pressed',!m);$('#mMon').setAttribute('aria-pressed',m);$('#sInt').hidden=m;$('#sMon').hidden=!m};
+  $('#mInt').onclick=()=>setMode(false);$('#mMon').onclick=()=>setMode(true);
+  $('#sMon').onclick=e=>{const b=e.target.closest('[data-m]');if(b)b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')};
+  $('#mSeason').onclick=()=>document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',[3,6,9,12].includes(+b.dataset.m)));
+  $('#eN').oninput=e=>{const one=+e.target.value===1;[...$('#eU').options].forEach((o,k)=>o.textContent=UNITS[k][1]+(one?'':'s'))};
+  $('#eToday').onclick=()=>{$('#eLast').value=dkey(today())};
+  $('#sheet').onsubmit=e=>{e.preventDefault();const n=$('#eName').value.trim();if(!oneLine(n))return;
+    const it=rows.find(x=>x.id===$('#eItem').value);if(!it)return fail('Pick an item.');
+    const m=$('#mMon').getAttribute('aria-pressed')==='true';let freq='',ms=[];
+    if(m){ms=[...document.querySelectorAll('[data-m][aria-pressed=true]')].map(b=>+b.dataset.m);if(!ms.length)return fail('Pick at least one month.')}
+    else{const k=parseInt($('#eN').value);freq=k*+$('#eU').value;if(!(k>=1&&freq<=3650))return fail('Pick an interval between 1 day and 10 years.')}
+    const who=$('#eWho').value.trim();if(/[\r\n]/.test(who))return fail('Names must be one line.');
+    snap();const t=r||blank({type:'task'});Object.assign(t,{property:it.property,room:it.room,item:it.item,task:n,freq,months:ms,last:$('#eLast').value,who,notes:$('#eNotes').value});stamp(t);if(!r)rows.push(t);
+    closeEditor();changed(r?'Saved':`Added ${n}`)};
+}
+
+/* people & companies */
+const unassignAsk=r=>{const n=rows.filter(x=>x.type==='task'&&x.who===r.who).length;return n?`Remove and unassign ${plural(n,'task')}?`:'Press again to remove'};
+function removeContact(name){snap();rows.forEach(x=>{if(x.type==='task'&&x.who===name){x.who='';stamp(x)}});const gone=rows.filter(x=>x.type==='contact'&&x.who===name);gone.forEach(x=>deleted.add(x.id));rows=rows.filter(x=>!gone.includes(x));if(fw===name)fw='';changed(`Removed ${name}`)}
+function editPerson(name){
+  let r=name?rows.find(x=>x.type==='contact'&&x.who===name):null;const exists=!!name;
+  sheet(`<h3>${exists?'Edit':'Add'} person or company</h3>
+  <div class="f"><label class="lab" for="eName">Name</label><input id="eName" value="${esc(name||'')}" placeholder="e.g. Mom, or Acme Plumbing"></div>
+  <div class="f"><label class="lab" for="eNotes">Contact details</label><textarea id="eNotes" placeholder="Phone, email, account number…">${esc(r?.notes||'')}</textarea></div>${foot(exists)}`);
+  if(exists)wireDel(r||{type:'contact',who:name});
+  $('#sheet').onsubmit=e=>{e.preventDefault();const n=$('#eName').value.trim();if(!oneLine(n))return;
+    if(n!==name&&people().some(p=>p.name.toLowerCase()===n.toLowerCase()))return fail('That name is already on the list.');
+    snap();if(!r){r=blank({type:'contact'});rows.push(r)}
+    if(name&&n!==name){rows.forEach(x=>{if(x.type==='task'&&x.who===name){x.who=n;stamp(x)}});if(fw===name)fw=n}
+    r.who=n;r.notes=$('#eNotes').value;stamp(r);closeEditor();changed(exists?'Saved':`Added ${n}`)};
+}
+
+/* duplicate a property or room with everything in it */
+function dupSheet(id){
+  const r=rows.find(x=>x.id===id);if(!r)return;const isP=r.type==='property';const props=rows.filter(x=>x.type==='property');
+  sheet(`<h3>Duplicate ${esc(nameOf(r))}</h3>
+  <div class="f"><label class="lab" for="eName">Name of the copy</label><input id="eName" value="${esc(nameOf(r)+' copy')}"></div>
+  ${isP?'':`<div class="f"><label class="lab" for="eInto">Put it in</label><select id="eInto">${props.map(p=>`<option${p.property===r.property?' selected':''}>${esc(p.property)}</option>`).join('')}</select></div>`}
+  <div class="f checks"><label><input type="checkbox" id="kWho" checked> Keep who each task is assigned to</label><label><input type="checkbox" id="kNotes" checked> Keep notes</label><label><input type="checkbox" id="kLast"> Keep last-done dates</label></div>
+  <p class="hint">Copies every ${isP?'room, item and task':'item and task'}. Delete what the new place doesn't have.</p>${foot(false)}`);
+  $('#sheet').onsubmit=e=>{e.preventDefault();const n=$('#eName').value.trim();if(!oneLine(n))return;
+    const into=isP?n:$('#eInto').value;
+    if(isP?rows.some(x=>x.type==='property'&&x.property.toLowerCase()===n.toLowerCase()):rows.some(x=>x.type==='room'&&x.property===into&&x.room.toLowerCase()===n.toLowerCase()))return fail(`There is already a ${r.type} with that name${isP?'':' there'}.`);
+    const kW=$('#kWho').checked,kN=$('#kNotes').checked,kL=$('#kLast').checked;
+    snap();let first=null;
+    [r,...kidsOf(r)].forEach(x=>{const c=blank({...x,id:uid(),months:[...(x.months||[])]});
+      if(isP)c.property=n;else{c.property=into;c.room=n}
+      if(!kW)c.who='';if(!kN)c.notes='';if(!kL)c.last='';stamp(c);rows.push(c);if(!first)first=c});
+    if(isP)view={p:first.id,r:null};else view={p:rows.find(x=>x.type==='property'&&x.property===into)?.id,r:first.id};
+    closeEditor();changed(`Created ${n}`)};
+}
+
+function openEditor(kind,id){const r=id?rows.find(x=>x.id===id):null;const k=r?r.type:kind;
+  if(k==='property'||k==='room')return editPlace(k,id);if(k==='item')return editItem(id);if(k==='task')return editTask(id)}
 function closeEditor(){$('#veil').classList.remove('on')}
 $('#veil').addEventListener('click',e=>{if(e.target.id==='veil')closeEditor()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#veil').classList.contains('on'))closeEditor()});
 
 /* ---------- clicks ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-del],[data-check],[data-edit],[data-go],[data-nav],[data-add]');if(!t)return;
+  const t=e.target.closest('[data-del],[data-check],[data-edit],[data-go],[data-nav],[data-add],[data-addtask],[data-dup],[data-person]');if(!t)return;
   if(t.dataset.del){e.stopPropagation();const r=rows.find(x=>x.id===t.dataset.del);if(!r)return;
     if(!t.dataset.armed){t.dataset.armed='1';const was=t.textContent;t.textContent=delAsk(r);t.classList.add('armed');setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent=was;t.classList.remove('armed')}},4000);return}
     removeRow(r);return}
-  if(t.dataset.check){e.stopPropagation();markChecked(t.dataset.check);return}
-  if(t.dataset.add)return openEditor(t.dataset.add);
+  if(t.dataset.check){e.stopPropagation();markDone(t.dataset.check);return}
+  if(t.dataset.addtask!==undefined)return editTask(null,t.dataset.addtask||null);
+  if(t.dataset.dup)return dupSheet(t.dataset.dup);
+  if(t.dataset.person!==undefined)return editPerson(t.dataset.person);
+  if(t.dataset.add)return t.dataset.add==='item'?editItem(null):editPlace(t.dataset.add);
   if(t.dataset.edit)return openEditor(null,t.dataset.edit);
   if(t.dataset.go){if(t.dataset.kind==='p')view={p:t.dataset.go,r:null};else view.r=t.dataset.go;q='';render();scrollTo(0,0);return}
   if(t.dataset.nav){view=t.dataset.nav==='home'?{p:null,r:null}:{p:t.dataset.nav,r:null};render()}
 });
-document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList?.contains('card')){e.preventDefault();e.target.click()}});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('.card[role=button],.task')){e.preventDefault();e.target.click()}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;render();const qi=$('#q');if(qi){qi.focus();qi.setSelectionRange(q.length,q.length)}}});
+document.addEventListener('change',e=>{if(e.target.id==='fw'){fw=e.target.value;render()}});
 
 /* ---------- file: open / save / copy ---------- */
+let fh=null,linkOK=false,lastMod=0,saveT=0,busy=false;
+const storeExtra=()=>({});
+const fileLabel=()=>linkOK?fh.name+' (linked)':fh?fh.name+' (reconnect in More)':fileName||'No file open';
+function autoSave(){if(linkOK){clearTimeout(saveT);saveT=setTimeout(linkSave,700)}}
 const FSA='showOpenFilePicker' in window;
 const PICK={types:[{description:'CSV file',accept:{'text/csv':['.csv']}}],excludeAcceptAllOption:false};
 let openArm=false;
@@ -442,7 +602,7 @@ function linkUI(){
 
 /* ---------- boot ---------- */
 let had=false;
-try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s&&Array.isArray(s.rows)){had=true;rows=s.rows;fileName=s.fileName||'';sample=!!s.sample}}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s&&Array.isArray(s.rows)){had=true;rows=migrate(s.rows);fileName=s.fileName||'';sample=!!s.sample}}catch(e){}
 if(!had){rows=sampleRows();sample=true}
 render();linkUI();
 if(FSA){loadHandle().then(async h=>{if(!h)return;fh=h;
